@@ -1,0 +1,116 @@
+import { EntityType, LocalRecord, OutboxChange, SyncStore } from './types';
+
+const DB_VERSION = 1;
+
+type StoredChange = OutboxChange & { seq?: number };
+
+/**
+ * Browser storage that survives closing the tab or restarting the phone. Holds the downloaded
+ * records, the outbox of changes waiting to sync, and small bits of state such as the pull cursor.
+ */
+export class IndexedDbStore implements SyncStore {
+  private readonly dbPromise: Promise<IDBDatabase>;
+
+  constructor(name = 'desloop-sync', factory: IDBFactory = globalThis.indexedDB) {
+    this.dbPromise = new Promise((resolve, reject) => {
+      const req = factory.open(name, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        db.createObjectStore('records', { keyPath: ['entity', 'id'] });
+        const outbox = db.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true });
+        outbox.createIndex('changeId', 'changeId', { unique: true });
+        db.createObjectStore('meta', { keyPath: 'key' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  /** Close the connection (tests reopen the same database to prove data persists). */
+  async close(): Promise<void> {
+    (await this.dbPromise).close();
+  }
+
+  private async tx(stores: string[], mode: IDBTransactionMode): Promise<IDBTransaction> {
+    return (await this.dbPromise).transaction(stores, mode);
+  }
+
+  private wrap<T>(request: IDBRequest<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  private done(tx: IDBTransaction): Promise<void> {
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+
+  async putRecord(record: LocalRecord): Promise<void> {
+    const tx = await this.tx(['records'], 'readwrite');
+    tx.objectStore('records').put(record);
+    await this.done(tx);
+  }
+
+  async getRecord(entity: EntityType, id: string): Promise<LocalRecord | undefined> {
+    const tx = await this.tx(['records'], 'readonly');
+    return this.wrap(tx.objectStore('records').get([entity, id]) as IDBRequest<LocalRecord | undefined>);
+  }
+
+  async listRecords(entity: EntityType): Promise<LocalRecord[]> {
+    const tx = await this.tx(['records'], 'readonly');
+    const range = IDBKeyRange.bound([entity, ''], [entity, '￿']);
+    return this.wrap(tx.objectStore('records').getAll(range) as IDBRequest<LocalRecord[]>);
+  }
+
+  async deleteRecord(entity: EntityType, id: string): Promise<void> {
+    const tx = await this.tx(['records'], 'readwrite');
+    tx.objectStore('records').delete([entity, id]);
+    await this.done(tx);
+  }
+
+  async enqueue(change: OutboxChange): Promise<void> {
+    const tx = await this.tx(['outbox'], 'readwrite');
+    tx.objectStore('outbox').add({ ...change });
+    await this.done(tx);
+  }
+
+  async outbox(limit: number): Promise<OutboxChange[]> {
+    const tx = await this.tx(['outbox'], 'readonly');
+    const rows = await this.wrap(
+      tx.objectStore('outbox').getAll(undefined, limit >= 0xffffffff ? undefined : limit) as IDBRequest<StoredChange[]>,
+    );
+    return rows.map(({ seq: _seq, ...change }) => change);
+  }
+
+  async removeFromOutbox(changeIds: string[]): Promise<void> {
+    if (!changeIds.length) return;
+    const tx = await this.tx(['outbox'], 'readwrite');
+    const store = tx.objectStore('outbox');
+    const index = store.index('changeId');
+    const keys = await Promise.all(changeIds.map((id) => this.wrap(index.getKey(id))));
+    for (const key of keys) if (key !== undefined) store.delete(key);
+    await this.done(tx);
+  }
+
+  async outboxSize(): Promise<number> {
+    const tx = await this.tx(['outbox'], 'readonly');
+    return this.wrap(tx.objectStore('outbox').count());
+  }
+
+  async getMeta<T>(key: string): Promise<T | undefined> {
+    const tx = await this.tx(['meta'], 'readonly');
+    const row = await this.wrap(tx.objectStore('meta').get(key) as IDBRequest<{ key: string; value: T } | undefined>);
+    return row?.value;
+  }
+
+  async setMeta(key: string, value: unknown): Promise<void> {
+    const tx = await this.tx(['meta'], 'readwrite');
+    tx.objectStore('meta').put({ key, value });
+    await this.done(tx);
+  }
+}

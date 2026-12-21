@@ -1,0 +1,173 @@
+import {
+  ChangeResult,
+  LocalRecord,
+  OutboxChange,
+  RejectedChange,
+  ServerChange,
+  SyncStore,
+  Transport,
+} from './types';
+
+export interface SyncReport {
+  pushed: { applied: number; merged: number; duplicate: number; conflict: number; rejected: number };
+  pulled: number;
+  /** Projects whose offline edit was saved as a separate copy because another device edited first. */
+  conflicts: Array<{ entity: string; id: string; conflictId?: string; reason?: string }>;
+}
+
+export interface SyncerOptions {
+  deviceId: string;
+  /** Most changes per push. */
+  batchSize?: number;
+  /** Rough cap on the JSON size of one push; the server rejects bodies over 2 MB. */
+  maxBatchBytes?: number;
+  pullLimit?: number;
+  now?: () => string;
+}
+
+const CURSOR_KEY = 'cursor';
+const REJECTED_KEY = 'rejected';
+const MAX_REJECTED_KEPT = 100;
+
+export class Syncer {
+  private readonly batchSize: number;
+  private readonly maxBatchBytes: number;
+  private readonly pullLimit: number;
+  private readonly now: () => string;
+
+  constructor(
+    private readonly store: SyncStore,
+    private readonly transport: Transport,
+    private readonly opts: SyncerOptions,
+  ) {
+    this.batchSize = opts.batchSize ?? 100;
+    this.maxBatchBytes = opts.maxBatchBytes ?? 700_000;
+    this.pullLimit = opts.pullLimit ?? 200;
+    this.now = opts.now ?? (() => new Date().toISOString());
+  }
+
+  /**
+   * Send everything in the outbox, then fetch everything new. Throws NetworkError or
+   * AuthExpiredError and leaves the outbox untouched when the server cannot be reached,
+   * so the caller can simply try again later.
+   */
+  async syncOnce(): Promise<SyncReport> {
+    const report: SyncReport = {
+      pushed: { applied: 0, merged: 0, duplicate: 0, conflict: 0, rejected: 0 },
+      pulled: 0,
+      conflicts: [],
+    };
+
+    for (;;) {
+      const batch = this.fitToBytes(await this.store.outbox(this.batchSize));
+      if (!batch.length) break;
+
+      const results = await this.transport.push(this.opts.deviceId, batch);
+      const handled = await this.applyResults(batch, results, report);
+      if (handled === 0) break; // the server answered none of them; do not spin
+    }
+
+    let since = (await this.store.getMeta<number>(CURSOR_KEY)) ?? 0;
+    for (;;) {
+      const page = await this.transport.pull(since, this.pullLimit);
+      for (const change of page.changes) await this.applyServerChange(change);
+      report.pulled += page.changes.length;
+      since = page.nextSince;
+      await this.store.setMeta(CURSOR_KEY, since);
+      if (!page.hasMore) break;
+    }
+
+    return report;
+  }
+
+  async rejected(): Promise<RejectedChange[]> {
+    return (await this.store.getMeta<RejectedChange[]>(REJECTED_KEY)) ?? [];
+  }
+
+  private fitToBytes(batch: OutboxChange[]): OutboxChange[] {
+    const out: OutboxChange[] = [];
+    let bytes = 0;
+    for (const change of batch) {
+      const size = JSON.stringify(change).length;
+      if (out.length > 0 && bytes + size > this.maxBatchBytes) break;
+      out.push(change);
+      bytes += size;
+    }
+    return out;
+  }
+
+  private async applyResults(batch: OutboxChange[], results: ChangeResult[], report: SyncReport): Promise<number> {
+    const byChangeId = new Map(results.map((r) => [r.changeId, r]));
+    const done: string[] = [];
+
+    for (const change of batch) {
+      const result = byChangeId.get(change.changeId);
+      if (!result) continue; // stays in the outbox for the next attempt
+      done.push(change.changeId);
+      report.pushed[result.status]++;
+
+      if (result.status === 'rejected') {
+        await this.rememberRejected(change, result);
+        continue;
+      }
+      if (result.status === 'conflict') {
+        report.conflicts.push({ entity: change.entity, id: change.id, conflictId: result.conflictId, reason: result.reason });
+      }
+      await this.reconcileLocal(change, result);
+    }
+
+    await this.store.removeFromOutbox(done);
+    return done.length;
+  }
+
+  private async reconcileLocal(change: OutboxChange, result: ChangeResult): Promise<void> {
+    const local = await this.store.getRecord(change.entity, change.id);
+
+    // The server already had a row for this lesson under another id (another device made it first).
+    // Drop our copy; the pull below brings the canonical one.
+    if (local && result.id && result.id !== change.id) {
+      await this.store.deleteRecord(change.entity, change.id);
+      return;
+    }
+
+    if (local && result.status !== 'conflict' && result.serverVersion !== undefined) {
+      await this.store.putRecord({
+        ...local,
+        serverVersion: result.serverVersion,
+        version: result.version ?? local.version,
+      });
+    }
+  }
+
+  private async rememberRejected(change: OutboxChange, result: ChangeResult): Promise<void> {
+    const kept = (await this.store.getMeta<RejectedChange[]>(REJECTED_KEY)) ?? [];
+    kept.push({
+      changeId: change.changeId,
+      entity: change.entity,
+      id: change.id,
+      reason: result.reason ?? 'unknown',
+      at: this.now(),
+    });
+    await this.store.setMeta(REJECTED_KEY, kept.slice(-MAX_REJECTED_KEPT));
+  }
+
+  private async applyServerChange(change: ServerChange): Promise<void> {
+    const local = await this.store.getRecord(change.entity, change.id);
+    const record: LocalRecord = {
+      entity: change.entity,
+      id: change.id,
+      data: { ...change.data },
+      deleted: change.deleted,
+      serverVersion: change.serverVersion,
+      version: typeof change.data.version === 'number' ? change.data.version : 0,
+    };
+
+    // A progress update still waiting in the outbox may be ahead of the server. Never show less.
+    if (change.entity === 'lesson_progress' && local && !local.deleted) {
+      record.data.furthestStep = Math.max(local.data.furthestStep ?? 0, record.data.furthestStep ?? 0);
+      record.data.completed = Boolean(local.data.completed) || Boolean(record.data.completed);
+    }
+
+    await this.store.putRecord(record);
+  }
+}

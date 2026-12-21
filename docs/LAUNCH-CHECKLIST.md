@@ -1,0 +1,34 @@
+# Launch checklist
+
+What the software does not do for you. Tick each before you switch the matching branch on for real people.
+
+## Everyone
+- [ ] Register with the Ghana Data Protection Commission.
+- [ ] Lawyer-reviewed privacy policy and terms of use (none are included).
+- [ ] Production secrets set (`JWT_SECRET`, database URL, Paystack live keys). Backups tested.
+- [ ] A person has reviewed the self-harm and contact word lists for the languages your users speak.
+- [ ] Run the stack on real infrastructure. Docker, Caddy, Kubernetes, Railway and Netlify configs have not been run by me.
+
+## Social (children and teens)
+- [ ] Child-safeguarding adviser has reviewed `/safety`, `/community-rules` and the app.
+- [ ] Safeguarding lead named and a written response plan (`docs/MODERATOR-GUIDE.md`).
+- [ ] Moderators trained, with a published response time.
+- [ ] Start with a small pilot: switch Social on, then switch it on only for a few families who ask. Parents choose per child.
+
+## Marketplace
+- [ ] Paystack live account with subaccounts and split payments enabled and tested with a real small sale.
+- [ ] Seller identity check method decided.
+- [ ] Tax advice (VAT or levies on platform fees and sales).
+- [ ] Refund and dispute policy.
+
+## Ventures
+- [ ] Legal advice that mentoring introductions are not regulated investment activity where you operate.
+- [ ] Mentor vetting method.
+
+## Earn by sharing
+- [ ] Lawyer review of `/referral-terms`.
+- [ ] Payout method and tax information handling decided.
+- [ ] Fraud routine.
+
+## Money
+- [ ] Set `BILLING_PLANS` with real prices (none are invented here). Test one real payment end to end.

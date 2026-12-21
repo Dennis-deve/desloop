@@ -1,0 +1,26 @@
+{
+  "name": "desloop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "desloop Academy monorepo: web app, API, sync client and AI service",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run start:dev -w @desloop/api",
+    "dev:web": "npm run dev -w @desloop/web",
+    "migrate": "npm run migrate -w @desloop/api",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.35"
+    }
+  }
+}

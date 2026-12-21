@@ -1,0 +1,16 @@
+# Netlify site 1: the desloop web app.
+# In Netlify: "Add new site" > "Import from Git" > pick the repo, then set
+#   Base directory:  apps/web
+# (build command and publish directory are read from this file).
+# Required environment variable (Site configuration > Environment variables):
+#   NEXT_PUBLIC_API_URL = https://<your API domain>      (fixed into the app at build time)
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

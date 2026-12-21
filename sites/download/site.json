@@ -1,0 +1,16 @@
+{
+  "productName": "Your App Name",
+  "tagline": "Download the installer for Windows.",
+  "version": "1.0.0",
+  "releaseDate": "2026-12-14",
+  "platform": "Windows 10 or 11 (64-bit)",
+  "fileName": "YourApp-Setup-1.0.0.exe",
+  "sizeMB": "",
+  "downloadUrl": "",
+  "sha256": "",
+  "unsigned": true,
+  "requirements": ["Windows 10 or 11, 64-bit", "4 GB of memory", "500 MB of free disk space"],
+  "changes": ["First public release."],
+  "supportEmail": "",
+  "company": "Destech Solutions"
+}

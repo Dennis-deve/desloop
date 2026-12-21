@@ -1,0 +1,11 @@
+# Netlify site 2: the installer download page.
+# In Netlify: "Add new site" > "Import from Git" > pick the same repo, then set
+#   Base directory:  sites/download
+# To publish a new version: upload the installer to R2, edit site.json (version, fileName,
+# downloadUrl, sizeMB, sha256), and push to GitHub. Netlify rebuilds by itself.
+[build]
+  command = "node build.mjs"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"

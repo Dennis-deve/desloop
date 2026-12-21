@@ -1,0 +1,341 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import {
+  AuthExpiredError,
+  IndexedDbStore,
+  MemoryStore,
+  SyncClient,
+  SyncStore,
+} from '../src';
+import { FakeTransport, sequentialUuid, serverChange } from './fakes';
+
+async function setup(store: SyncStore = new MemoryStore()) {
+  const transport = new FakeTransport();
+  const client = await SyncClient.create({
+    store,
+    transport,
+    uuid: sequentialUuid,
+    now: () => '2026-12-10T08:00:00.000Z',
+  });
+  return { client, transport, store };
+}
+
+describe('writing while offline', () => {
+  it('queues progress locally and never goes backwards', async () => {
+    const { client, store } = await setup();
+    expect(await client.recordProgress('html-1', 3)).toBe(true);
+    expect(await client.recordProgress('html-1', 2)).toBe(false); // behind: nothing queued
+    expect(await client.recordProgress('html-1', 3)).toBe(false); // same: nothing queued
+    expect(await client.recordProgress('html-1', 5, true)).toBe(true);
+
+    expect(await client.getProgress('html-1')).toEqual({ lessonId: 'html-1', furthestStep: 5, completed: true });
+    expect(await store.outboxSize()).toBe(2);
+  });
+
+  it('keeps one local record per lesson, so the id stays stable between edits', async () => {
+    const { client, store } = await setup();
+    await client.recordProgress('html-1', 1);
+    await client.recordProgress('html-1', 4);
+    const ids = new Set((await store.outbox(10)).map((c) => c.id));
+    expect(ids.size).toBe(1);
+  });
+
+  it('saves quiz attempts as separate records', async () => {
+    const { client } = await setup();
+    await client.recordQuizAttempt({ quizId: 'q1', score: 60, answers: ['a'] });
+    await client.recordQuizAttempt({ quizId: 'q1', score: 90, answers: ['b'] });
+    expect(await client.listQuizAttempts('q1')).toHaveLength(2);
+    expect(await client.pendingCount()).toBe(2);
+  });
+});
+
+describe('project edits', () => {
+  it('collapses several offline edits into one change that keeps the original base version', async () => {
+    const { client, store, transport } = await setup();
+    const id = await client.saveProject({ name: 'Site', files: { 'index.html': 'v1' } });
+    await client.sync(); // created on the server, version 1
+    expect(transport.pushCalls[0][0].baseVersion).toBe(0);
+
+    await client.saveProject({ id, name: 'Site', files: { 'index.html': 'v2' } });
+    await client.saveProject({ id, name: 'Site', files: { 'index.html': 'v3' } });
+    await client.saveProject({ id, name: 'Site renamed', files: { 'index.html': 'v4' } });
+
+    const queued = await store.outbox(10);
+    expect(queued).toHaveLength(1);
+    expect(queued[0].baseVersion).toBe(1);
+    expect(queued[0].data).toEqual({ name: 'Site renamed', files: { 'index.html': 'v4' } });
+  });
+
+  it('gives a replacement edit a new change id', async () => {
+    const { client, store } = await setup();
+    const id = await client.saveProject({ name: 'Site', files: { a: '1' } });
+    const first = (await store.outbox(1))[0].changeId;
+    await client.saveProject({ id, name: 'Site', files: { a: '2' } });
+    expect((await store.outbox(1))[0].changeId).not.toBe(first);
+  });
+
+  it('forgets a project that was created and deleted before it ever synced', async () => {
+    const { client, store } = await setup();
+    const id = await client.saveProject({ name: 'Scratch', files: { a: '1' } });
+    await client.deleteProject(id);
+    expect(await store.outboxSize()).toBe(0);
+    expect(await client.listProjects()).toEqual([]);
+  });
+
+  it('queues a delete for a project the server already has, and hides it locally', async () => {
+    const { client, store, transport } = await setup();
+    const id = await client.saveProject({ name: 'Old', files: { a: '1' } });
+    await client.sync();
+    transport.pushCalls.length = 0;
+
+    await client.deleteProject(id);
+    expect(await client.listProjects()).toEqual([]);
+    const [queued] = await store.outbox(10);
+    expect(queued).toMatchObject({ op: 'delete', id, baseVersion: 1 });
+  });
+
+  it('shows the server’s version of a conflicted project and its conflict copy after syncing', async () => {
+    const { client, transport } = await setup();
+    const id = await client.saveProject({ name: 'Site', files: { a: 'phone edit' } });
+
+    transport.onPush = (changes) =>
+      changes.map((c) => ({
+        changeId: c.changeId,
+        status: 'conflict',
+        id: c.id,
+        conflictId: 'copy-1',
+        version: 2,
+        serverVersion: 50,
+      }));
+    transport.pullPages = [
+      {
+        changes: [
+          serverChange({ entity: 'project', id, serverVersion: 40, data: { name: 'Site', files: { a: 'laptop edit' }, version: 2 } }),
+          serverChange({
+            entity: 'project',
+            id: 'copy-1',
+            serverVersion: 50,
+            data: { name: 'Site (conflict copy)', files: { a: 'phone edit' }, version: 1, conflictOf: id },
+          }),
+        ],
+        nextSince: 50,
+        hasMore: false,
+      },
+    ];
+
+    const report = await client.sync();
+    expect(report.conflicts).toEqual([{ entity: 'project', id, conflictId: 'copy-1', reason: undefined }]);
+
+    const projects = await client.listProjects();
+    expect(projects.map((p) => p.data.files.a).sort()).toEqual(['laptop edit', 'phone edit']);
+    expect(projects.find((p) => p.id === 'copy-1')?.data.conflictOf).toBe(id);
+  });
+});
+
+describe('syncing', () => {
+  it('sends the outbox, empties it and stores the pull cursor', async () => {
+    const { client, transport, store } = await setup();
+    await client.recordProgress('html-1', 3);
+    await client.recordProgress('css-1', 2);
+
+    transport.pullPages = [{ changes: [], nextSince: 77, hasMore: false }];
+    const report = await client.sync();
+
+    expect(report.pushed.applied).toBe(2);
+    expect(await client.pendingCount()).toBe(0);
+    expect(await store.getMeta('cursor')).toBe(77);
+    expect(transport.pullCalls).toEqual([0]);
+
+    await client.sync();
+    expect(transport.pullCalls).toEqual([0, 77]); // next pull starts where the last one ended
+  });
+
+  it('keeps everything queued while offline, then sends it all once back online', async () => {
+    const { client, transport } = await setup();
+    transport.online = false;
+    await client.recordProgress('html-1', 3);
+    await client.recordQuizAttempt({ quizId: 'q1', score: 70, answers: [] });
+
+    expect(await client.trySync()).toEqual({ ok: false, offline: true });
+    expect(await client.pendingCount()).toBe(2);
+
+    transport.online = true;
+    const result = await client.trySync();
+    expect(result.ok).toBe(true);
+    expect(await client.pendingCount()).toBe(0);
+    expect(transport.pushCalls.flat().map((c) => c.entity).sort()).toEqual(['lesson_progress', 'quiz_attempt']);
+  });
+
+  it('resends the same change ids after a failed attempt', async () => {
+    const { client, transport } = await setup();
+    await client.recordProgress('html-1', 3);
+
+    let attempts = 0;
+    const real = transport.push.bind(transport);
+    transport.push = async (deviceId, changes) => {
+      attempts++;
+      const result = await real(deviceId, changes);
+      if (attempts === 1) throw new Error('response lost'); // server applied it, client never heard back
+      return result;
+    };
+
+    await expect(client.sync()).rejects.toThrow('response lost');
+    expect(await client.pendingCount()).toBe(1);
+    await client.sync();
+
+    const [firstTry, secondTry] = transport.pushCalls;
+    expect(secondTry[0].changeId).toBe(firstTry[0].changeId);
+    expect(await client.pendingCount()).toBe(0);
+  });
+
+  it('rethrows an expired sign-in so the app can refresh it, and keeps the outbox', async () => {
+    const { client, transport } = await setup();
+    await client.recordProgress('html-1', 3);
+    transport.authOk = false;
+    await expect(client.trySync()).rejects.toBeInstanceOf(AuthExpiredError);
+    expect(await client.pendingCount()).toBe(1);
+  });
+
+  it('pulls every page until the server says there is no more', async () => {
+    const { client, transport, store } = await setup();
+    transport.pullPages = [
+      { changes: [serverChange({ entity: 'lesson_progress', id: 'p1', serverVersion: 1, data: { lessonId: 'a', furthestStep: 1, completed: false, version: 1 } })], nextSince: 1, hasMore: true },
+      { changes: [serverChange({ entity: 'lesson_progress', id: 'p2', serverVersion: 2, data: { lessonId: 'b', furthestStep: 2, completed: false, version: 1 } })], nextSince: 2, hasMore: true },
+      { changes: [serverChange({ entity: 'lesson_progress', id: 'p3', serverVersion: 3, data: { lessonId: 'c', furthestStep: 3, completed: true, version: 1 } })], nextSince: 3, hasMore: false },
+    ];
+    const report = await client.sync();
+    expect(report.pulled).toBe(3);
+    expect(transport.pullCalls).toEqual([0, 1, 2]);
+    expect(await store.getMeta('cursor')).toBe(3);
+    expect(await client.getProgress('c')).toMatchObject({ furthestStep: 3, completed: true });
+  });
+
+  it('splits a large outbox into several pushes under the size limit', async () => {
+    const { client, transport } = await setup();
+    for (let i = 0; i < 5; i++) {
+      await client.saveProject({ name: `P${i}`, files: { 'big.txt': 'x'.repeat(300_000) } });
+    }
+    await client.sync();
+    expect(transport.pushCalls.length).toBeGreaterThan(1);
+    for (const call of transport.pushCalls) expect(JSON.stringify(call).length).toBeLessThan(800_000);
+    expect(transport.pushCalls.flat()).toHaveLength(5);
+    expect(await client.pendingCount()).toBe(0);
+  });
+
+  it('still sends one change that is bigger than the size limit on its own', async () => {
+    const { client, transport } = await setup();
+    await client.saveProject({ name: 'Huge', files: { 'big.txt': 'x'.repeat(900_000) } });
+    await client.sync();
+    expect(transport.pushCalls).toHaveLength(1);
+  });
+
+  it('does not loop forever if the server answers none of the changes', async () => {
+    const { client, transport } = await setup();
+    await client.recordProgress('html-1', 3);
+    transport.onPush = () => [];
+    await client.sync();
+    expect(transport.pushCalls).toHaveLength(1);
+    expect(await client.pendingCount()).toBe(1);
+  });
+
+  it('removes a rejected change from the outbox and remembers why', async () => {
+    const { client, transport } = await setup();
+    await client.recordProgress('html-1', 3);
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'rejected', reason: 'invalid' }));
+    const report = await client.sync();
+    expect(report.pushed.rejected).toBe(1);
+    expect(await client.pendingCount()).toBe(0);
+    expect(await client.rejectedChanges()).toEqual([
+      expect.objectContaining({ entity: 'lesson_progress', reason: 'invalid' }),
+    ]);
+  });
+});
+
+describe('reconciling with the server', () => {
+  it('replaces the local progress record with the server’s canonical one when ids differ', async () => {
+    const { client, transport, store } = await setup();
+    await client.recordProgress('css-1', 4);
+    const localId = (await store.outbox(1))[0].id;
+
+    transport.onPush = (changes) =>
+      changes.map((c) => ({ changeId: c.changeId, status: 'merged', id: 'server-id', version: 3, serverVersion: 9 }));
+    transport.pullPages = [
+      {
+        changes: [serverChange({ entity: 'lesson_progress', id: 'server-id', serverVersion: 9, data: { lessonId: 'css-1', furthestStep: 6, completed: false, version: 3 } })],
+        nextSince: 9,
+        hasMore: false,
+      },
+    ];
+    await client.sync();
+
+    const records = await store.listRecords('lesson_progress');
+    expect(records.map((r) => r.id)).toEqual(['server-id']);
+    expect(await store.getRecord('lesson_progress', localId)).toBeUndefined();
+    expect(await client.getProgress('css-1')).toMatchObject({ furthestStep: 6 });
+  });
+
+  it('never shows less progress than a change still waiting in the outbox', async () => {
+    const { client, transport } = await setup();
+    await client.recordProgress('js-1', 9);
+    transport.online = false;
+    await client.trySync();
+
+    transport.online = true;
+    transport.onPush = () => []; // nothing acknowledged
+    transport.pullPages = [
+      {
+        changes: [serverChange({ entity: 'lesson_progress', id: 'x', serverVersion: 5, data: { lessonId: 'js-1', furthestStep: 4, completed: false, version: 1 } })],
+        nextSince: 5,
+        hasMore: false,
+      },
+    ];
+    await client.sync();
+    expect(await client.getProgress('js-1')).toMatchObject({ furthestStep: 9 });
+  });
+
+  it('records the server version after a push so later project edits use the right base', async () => {
+    const { client, transport, store } = await setup();
+    const id = await client.saveProject({ name: 'Site', files: { a: '1' } });
+    transport.onPush = (changes) =>
+      changes.map((c) => ({ changeId: c.changeId, status: 'applied', id: c.id, version: 7, serverVersion: 70 }));
+    await client.sync();
+
+    expect(await store.getRecord('project', id)).toMatchObject({ version: 7, serverVersion: 70 });
+    await client.saveProject({ id, name: 'Site', files: { a: '2' } });
+    expect((await store.outbox(1))[0].baseVersion).toBe(7);
+  });
+});
+
+describe('with IndexedDB storage', () => {
+  it('survives an app restart: queued work is still there and syncs afterwards', async () => {
+    const factory = new IDBFactory();
+    const transport = new FakeTransport();
+
+    const store1 = new IndexedDbStore('app', factory);
+    const first = await SyncClient.create({ store: store1, transport, uuid: sequentialUuid });
+    await first.recordProgress('html-1', 4, true);
+    await first.saveProject({ name: 'Offline site', files: { 'index.html': '<p>hi</p>' } });
+    await store1.close(); // the learner closes the app without ever going online
+
+    const store2 = new IndexedDbStore('app', factory);
+    const second = await SyncClient.create({ store: store2, transport, uuid: sequentialUuid });
+    expect(await second.pendingCount()).toBe(2);
+    expect(await second.getProgress('html-1')).toMatchObject({ furthestStep: 4, completed: true });
+    expect(await second.listProjects()).toHaveLength(1);
+
+    await second.sync();
+    expect(await second.pendingCount()).toBe(0);
+    expect(transport.pushCalls.flat()).toHaveLength(2);
+  });
+
+  it('keeps the same device id across restarts', async () => {
+    const factory = new IDBFactory();
+    const a = new IndexedDbStore('dev', factory);
+    await SyncClient.create({ store: a, transport: new FakeTransport() });
+    const id1 = await a.getMeta('deviceId');
+    await a.close();
+    const b = new IndexedDbStore('dev', factory);
+    await SyncClient.create({ store: b, transport: new FakeTransport() });
+    expect(await b.getMeta('deviceId')).toBe(id1);
+  });
+});

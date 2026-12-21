@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/.next
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/*.tsbuildinfo
+.git
+.env
+.env.*
+!.env.example
+apps/web/public/pyodide
