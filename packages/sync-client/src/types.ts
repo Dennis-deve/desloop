@@ -79,11 +79,17 @@ export interface RejectedChange {
   at: string;
 }
 
+export type ProjectMutation =
+  | { op: 'upsert'; id: string; name: string; files: Record<string, string>; changeId: string; clientUpdatedAt: string }
+  | { op: 'delete'; id: string; changeId: string; clientUpdatedAt: string };
+
 /** Local storage the sync client needs. Implemented by IndexedDbStore (browser) and MemoryStore (tests). */
 export interface SyncStore {
   putRecord(record: LocalRecord): Promise<void>;
   /** Save a local record and its outbox entry together, or save neither. */
   putRecordAndEnqueue(record: LocalRecord, change: OutboxChange): Promise<void>;
+  /** Apply a project edit or deletion and replace its queued changes in one transaction. */
+  mutateProject(mutation: ProjectMutation): Promise<void>;
   getRecord(entity: EntityType, id: string): Promise<LocalRecord | undefined>;
   listRecords(entity: EntityType): Promise<LocalRecord[]>;
   deleteRecord(entity: EntityType, id: string): Promise<void>;

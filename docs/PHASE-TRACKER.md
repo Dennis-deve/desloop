@@ -6,7 +6,7 @@ A phase is complete only when its exit criteria are verified; a merged improveme
 | --- | --- | --- |
 | 1 | Reliable baseline | In progress: CI and setup documented; verify a complete learner journey on the hosted environment, review ZIP history for sensitive data, and verify backups/restore and outstanding feature inventory. |
 | 2 | Core learning | In progress: lesson exercise feedback improved; the introductory HTML and CSS exercises have opt-in structural checks. Expand and review curriculum, improve checks for other exercises, test onboarding and learner journeys on phones, and review accessibility and bandwidth. |
-| 3 | Offline reliability | In progress: cache handling improved; lesson progress and quiz attempts are saved atomically with their outbox entries. Project edits/deletions still need equivalent atomicity; verify shared-device account isolation, unsynced data migration, conflicts, and real-device offline/reconnect behaviour. |
+| 3 | Offline reliability | In progress: cache handling improved; lesson progress, quiz attempts, and project edits/deletions use atomic local record/outbox writes. In-flight sync races (including deleting a project while its first push is pending), shared-device account isolation, unsynced data migration, conflicts, and real-device offline/reconnect behaviour still need work and verification. |
 | 4 | Security and safeguarding | Not complete: independent security, privacy, child-safety, moderation and incident-response review required. |
 | 5 | AI reliability | In progress elsewhere: provider, safety and quality evaluation and production operations still need independent verification. |
 | 6 | Parents, schools and staff | Not complete: verify full role-specific workflows and pilot with appropriate users. |
