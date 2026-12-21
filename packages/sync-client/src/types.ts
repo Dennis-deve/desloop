@@ -82,6 +82,8 @@ export interface RejectedChange {
 /** Local storage the sync client needs. Implemented by IndexedDbStore (browser) and MemoryStore (tests). */
 export interface SyncStore {
   putRecord(record: LocalRecord): Promise<void>;
+  /** Save a local record and its outbox entry together, or save neither. */
+  putRecordAndEnqueue(record: LocalRecord, change: OutboxChange): Promise<void>;
   getRecord(entity: EntityType, id: string): Promise<LocalRecord | undefined>;
   listRecords(entity: EntityType): Promise<LocalRecord[]>;
   deleteRecord(entity: EntityType, id: string): Promise<void>;

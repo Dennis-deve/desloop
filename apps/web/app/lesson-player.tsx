@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SyncClient } from '@desloop/sync-client';
 import { getLesson, type Lesson, type Step } from '../lib/content';
 import { ContentRequestError } from '../lib/content-fetch';
@@ -20,6 +20,9 @@ export function LessonPlayer({ client, lessonId, onExit }: Props) {
   const [error, setError] = useState('');
   const [index, setIndex] = useState<number | null>(null);
   const [done, setDone] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const savingRef = useRef(false);
   const mods = useModules();
 
   useEffect(() => {
@@ -52,15 +55,26 @@ export function LessonPlayer({ client, lessonId, onExit }: Props) {
   const last = index === lesson.steps.length - 1;
 
   async function finishStep() {
-    await client.recordProgress(lessonId, index! + 1, last);
-    if (last) setDone(true);
-    else setIndex(index! + 1);
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError('');
+    try {
+      await client.recordProgress(lessonId, index! + 1, last);
+      if (last) setDone(true);
+      else setIndex(index! + 1);
+    } catch {
+      setSaveError('Could not save your progress on this device. Check your device storage and try again.');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   }
 
   return (
     <>
       <div className="row between">
-        <button className="ghost small" onClick={onExit}>← Back to lessons</button>
+        <button className="ghost small" onClick={onExit} disabled={saving}>← Back to lessons</button>
         <span className={`chip track-badge ${lesson.track}`}>{lesson.track}</span>
       </div>
       <h2 style={{ marginBottom: 0 }}>{lesson.title}</h2>
@@ -74,11 +88,11 @@ export function LessonPlayer({ client, lessonId, onExit }: Props) {
           <>
             <h3 style={{ marginTop: 0 }}>{step.title}</h3>
             <p style={{ whiteSpace: 'pre-wrap' }}>{step.body}</p>
-            <button onClick={finishStep}>{last ? 'Finish' : 'Next'}</button>
+            <button onClick={finishStep} disabled={saving}>{saving ? 'Saving…' : last ? 'Finish' : 'Next'}</button>
           </>
         )}
-        {step.type === 'video' && <VideoStep key={index} step={step} onDone={finishStep} last={last} />}
-        {step.type === 'try' && <TryStep key={index} step={step} onDone={finishStep} last={last} />}
+        {step.type === 'video' && <VideoStep key={index} step={step} onDone={finishStep} last={last} saving={saving} />}
+        {step.type === 'try' && <TryStep key={index} step={step} onDone={finishStep} last={last} saving={saving} />}
         {step.type === 'quiz' && (
           <QuizStep
             key={index}
@@ -86,8 +100,10 @@ export function LessonPlayer({ client, lessonId, onExit }: Props) {
             onAttempt={(choice, right) => client.recordQuizAttempt({ quizId: `${lessonId}:${index}`, score: right ? 100 : 0, answers: [choice] })}
             onDone={finishStep}
             last={last}
+            saving={saving}
           />
         )}
+        {saveError && <p role="alert" className="msg error">{saveError}</p>}
       </section>
 
       {step.type !== 'quiz' && (
@@ -128,19 +144,19 @@ function Celebration({ lesson, onExit, explain }: { lesson: Lesson; onExit: () =
   );
 }
 
-function TryStep({ step, onDone, last }: { step: Extract<Step, { type: 'try' }>; onDone: () => void; last: boolean }) {
+function TryStep({ step, onDone, last, saving }: { step: Extract<Step, { type: 'try' }>; onDone: () => void; last: boolean; saving: boolean }) {
   const [code, setCode] = useState(step.starter);
   const [checked, setChecked] = useState<null | { passed: boolean; missing: string[] }>(null);
   return (
     <>
       <h3 style={{ marginTop: 0 }}>✏️ {step.title}</h3>
       <p>{step.instructions}</p>
-      <textarea className="code" aria-label="Your code" value={code} onChange={(e) => { setCode(e.target.value); setChecked(null); }} rows={7} spellCheck={false} />
+      <textarea className="code" aria-label="Your code" value={code} onChange={(e) => { setCode(e.target.value); setChecked(null); }} rows={7} spellCheck={false} disabled={saving} />
       {/* sandbox="" blocks scripts, forms and navigation, so learner code cannot touch the app or the account. */}
       <iframe title="Preview" sandbox="" srcDoc={code} style={{ width: '100%', height: 140, background: '#fff', border: '2px solid var(--line)', borderRadius: 12, marginTop: 10 }} />
       <div style={{ marginTop: 10 }}>
         {checked?.passed ? (
-          <><p role="status" className="msg ok pop">🎉 Well done! Your code passed this exercise's checks. Check the preview too.</p><button onClick={onDone}>{last ? 'Finish' : 'Next'}</button></>
+          <><p role="status" className="msg ok pop">🎉 Well done! Your code passed this exercise's checks. Check the preview too.</p><button onClick={onDone} disabled={saving}>{saving ? 'Saving…' : last ? 'Finish' : 'Next'}</button></>
         ) : (
           <button onClick={() => setChecked(checkExercise(step.mustContain, code, step.validation))}>Check my code</button>
         )}
@@ -155,26 +171,48 @@ function TryStep({ step, onDone, last }: { step: Extract<Step, { type: 'try' }>;
   );
 }
 
-function QuizStep({ step, onAttempt, onDone, last }: { step: Extract<Step, { type: 'quiz' }>; onAttempt: (choice: string, right: boolean) => Promise<unknown>; onDone: () => void; last: boolean }) {
+function QuizStep({ step, onAttempt, onDone, last, saving }: { step: Extract<Step, { type: 'quiz' }>; onAttempt: (choice: string, right: boolean) => Promise<unknown>; onDone: () => void; last: boolean; saving: boolean }) {
   const [picked, setPicked] = useState<number | null>(null);
+  const [attemptSaving, setAttemptSaving] = useState(false);
+  const [attemptError, setAttemptError] = useState('');
+  const attemptSavingRef = useRef(false);
   const right = picked === step.answer;
+
+  async function choose(choice: string, index: number) {
+    if (attemptSavingRef.current || right) return;
+    attemptSavingRef.current = true;
+    setAttemptSaving(true);
+    setAttemptError('');
+    try {
+      await onAttempt(choice, index === step.answer);
+      setPicked(index);
+    } catch {
+      setAttemptError('Could not save your answer on this device. Check your device storage and try again.');
+    } finally {
+      attemptSavingRef.current = false;
+      setAttemptSaving(false);
+    }
+  }
+
   return (
     <>
       <h3 style={{ marginTop: 0 }}>🤔 {step.question}</h3>
       <div className="stack">
         {step.choices.map((c, i) => (
-          <button key={i} className={`choice ${picked === i ? (right ? 'right' : 'wrong') : ''}`} disabled={right} onClick={() => { setPicked(i); void onAttempt(c, i === step.answer); }}>{c}</button>
+          <button key={i} className={`choice ${picked === i ? (right ? 'right' : 'wrong') : ''}`} disabled={right || attemptSaving || saving} onClick={() => void choose(c, i)}>{c}</button>
         ))}
       </div>
       {picked !== null && (
         <p role="status" className={`msg ${right ? 'ok' : 'error'}`}>{right ? `Correct! ${step.explain}` : 'Not this one. Try again.'}</p>
       )}
-      {right && <button onClick={onDone}>{last ? 'Finish' : 'Next'}</button>}
+      {attemptSaving && <p role="status">Saving your answer…</p>}
+      {attemptError && <p role="alert" className="msg error">{attemptError}</p>}
+      {right && <button onClick={onDone} disabled={saving}>{saving ? 'Saving…' : last ? 'Finish' : 'Next'}</button>}
     </>
   );
 }
 
-function VideoStep({ step, onDone, last }: { step: Extract<Step, { type: 'video' }>; onDone: () => void; last: boolean }) {
+function VideoStep({ step, onDone, last, saving }: { step: Extract<Step, { type: 'video' }>; onDone: () => void; last: boolean; saving: boolean }) {
   const embed = videoEmbed(step.url);
   const [online, setOnline] = useState(true);
   useEffect(() => { setOnline(navigator.onLine); const f = () => setOnline(navigator.onLine); window.addEventListener('online', f); window.addEventListener('offline', f); return () => { window.removeEventListener('online', f); window.removeEventListener('offline', f); }; }, []);
@@ -190,7 +228,7 @@ function VideoStep({ step, onDone, last }: { step: Extract<Step, { type: 'video'
         <summary>Read instead (transcript)</summary>
         <p style={{ whiteSpace: 'pre-wrap' }} data-testid="video-transcript">{step.transcript}</p>
       </details>
-      <button onClick={onDone}>{last ? 'Finish' : 'Next'}</button>
+      <button onClick={onDone} disabled={saving}>{saving ? 'Saving…' : last ? 'Finish' : 'Next'}</button>
     </>
   );
 }

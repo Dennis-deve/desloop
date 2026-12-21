@@ -12,6 +12,15 @@ export class MemoryStore implements SyncStore {
     this.records.set(this.key(record.entity, record.id), structuredClone(record));
   }
 
+  async putRecordAndEnqueue(record: LocalRecord, change: OutboxChange) {
+    // Clone and validate before mutating either collection, matching IndexedDB's atomic behavior.
+    const savedRecord = structuredClone(record);
+    const savedChange = structuredClone(change);
+    if (this.queue.some((c) => c.changeId === savedChange.changeId)) throw new Error('Duplicate changeId');
+    this.records.set(this.key(record.entity, record.id), savedRecord);
+    this.queue.push(savedChange);
+  }
+
   async getRecord(entity: EntityType, id: string) {
     const r = this.records.get(this.key(entity, id));
     return r ? structuredClone(r) : undefined;

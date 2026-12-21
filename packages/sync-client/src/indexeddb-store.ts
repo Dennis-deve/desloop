@@ -56,6 +56,21 @@ export class IndexedDbStore implements SyncStore {
     await this.done(tx);
   }
 
+  async putRecordAndEnqueue(record: LocalRecord, change: OutboxChange): Promise<void> {
+    const tx = await this.tx(['records', 'outbox'], 'readwrite');
+    const finished = this.done(tx);
+    try {
+      tx.objectStore('records').put(record);
+      tx.objectStore('outbox').add({ ...change });
+    } catch (err) {
+      // A synchronous error (for example an uncloneable value) must roll back the first write.
+      tx.abort();
+      await finished.catch(() => {});
+      throw err;
+    }
+    await finished;
+  }
+
   async getRecord(entity: EntityType, id: string): Promise<LocalRecord | undefined> {
     const tx = await this.tx(['records'], 'readonly');
     return this.wrap(tx.objectStore('records').get([entity, id]) as IDBRequest<LocalRecord | undefined>);
