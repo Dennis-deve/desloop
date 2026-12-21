@@ -32,6 +32,17 @@ describe('writing while offline', () => {
     expect(await store.outboxSize()).toBe(2);
   });
 
+  it('keeps the furthest step and completion when progress saves overlap', async () => {
+    const { client, store } = await setup();
+    await Promise.all([
+      client.recordProgress('html-1', 6),
+      client.recordProgress('html-1', 2, true),
+      client.recordProgress('html-1', 1),
+    ]);
+    expect(await client.getProgress('html-1')).toEqual({ lessonId: 'html-1', furthestStep: 6, completed: true });
+    expect(await store.listRecords('lesson_progress')).toHaveLength(1);
+  });
+
   it('keeps one local record per lesson, so the id stays stable between edits', async () => {
     const { client, store } = await setup();
     await client.recordProgress('html-1', 1);
@@ -42,8 +53,8 @@ describe('writing while offline', () => {
 
   it('retries progress when the atomic local save fails', async () => {
     const store = new MemoryStore();
-    const realSave = store.putRecordAndEnqueue.bind(store);
-    jest.spyOn(store, 'putRecordAndEnqueue').mockRejectedValueOnce(new Error('storage unavailable')).mockImplementation(realSave);
+    const realSave = store.mutateProgress.bind(store);
+    jest.spyOn(store, 'mutateProgress').mockRejectedValueOnce(new Error('storage unavailable')).mockImplementation(realSave);
     const { client } = await setup(store);
     await expect(client.recordProgress('html-1', 3)).rejects.toThrow('storage unavailable');
     expect(await client.getProgress('html-1')).toBeUndefined();

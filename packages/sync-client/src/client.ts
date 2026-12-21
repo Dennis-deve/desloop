@@ -41,22 +41,10 @@ export class SyncClient {
 
   /** Returns false when the learner is not further along than before, so nothing is queued. */
   async recordProgress(lessonId: string, furthestStep: number, completed = false): Promise<boolean> {
-    const existing = await this.findProgress(lessonId);
-    const step = Math.max(existing?.data.furthestStep ?? 0, furthestStep);
-    const done = Boolean(existing?.data.completed) || completed;
-    if (existing && step === existing.data.furthestStep && done === Boolean(existing.data.completed)) return false;
-
-    const id = existing?.id ?? this.uuid();
-    const data = { lessonId, furthestStep: step, completed: done };
-    await this.store.putRecordAndEnqueue({
-      entity: 'lesson_progress',
-      id,
-      data,
-      deleted: false,
-      serverVersion: existing?.serverVersion ?? null,
-      version: existing?.version ?? 0,
-    }, this.makeChange({ entity: 'lesson_progress', op: 'upsert', id, data }));
-    return true;
+    return this.store.mutateProgress({
+      lessonId, furthestStep, completed,
+      recordId: this.uuid(), changeId: this.uuid(), clientUpdatedAt: this.now(),
+    });
   }
 
   async getProgress(lessonId: string) {

@@ -1,5 +1,6 @@
-import { EntityType, LocalRecord, OutboxChange, ProjectMutation, SyncStore } from './types';
+import { EntityType, LocalRecord, OutboxChange, ProgressMutation, ProjectMutation, SyncStore } from './types';
 import { planProjectMutation } from './project-mutation';
+import { planProgressMutation } from './progress-mutation';
 
 /** In-memory store for tests and server-side use. Nothing survives a restart. */
 export class MemoryStore implements SyncStore {
@@ -20,6 +21,19 @@ export class MemoryStore implements SyncStore {
     if (this.queue.some((c) => c.changeId === savedChange.changeId)) throw new Error('Duplicate changeId');
     this.records.set(this.key(record.entity, record.id), savedRecord);
     this.queue.push(savedChange);
+  }
+
+  async mutateProgress(mutation: ProgressMutation): Promise<boolean> {
+    const input = structuredClone(mutation);
+    const existing = [...this.records.values()].find((r) => r.entity === 'lesson_progress' && !r.deleted && r.data.lessonId === input.lessonId);
+    const plan = planProgressMutation(existing, input);
+    if (!plan) return false;
+    const record = structuredClone(plan.record);
+    const change = structuredClone(plan.change);
+    if (this.queue.some((c) => c.changeId === change.changeId)) throw new Error('Duplicate changeId');
+    this.records.set(this.key(record.entity, record.id), record);
+    this.queue.push(change);
+    return true;
   }
 
   async mutateProject(mutation: ProjectMutation) {
