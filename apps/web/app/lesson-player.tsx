@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { SyncClient } from '@desloop/sync-client';
-import { getLesson, stepIsDone, type Lesson, type Step } from '../lib/content';
+import { getLesson, type Lesson, type Step } from '../lib/content';
 import { ContentRequestError } from '../lib/content-fetch';
+import { checkExercise } from '../lib/exercise-check';
 import { MentorPanel } from './mentor-panel';
 import { ExplainButton, RealLifeFacts } from './explain';
 import { Loop } from './mascot';
@@ -129,7 +130,7 @@ function Celebration({ lesson, onExit, explain }: { lesson: Lesson; onExit: () =
 
 function TryStep({ step, onDone, last }: { step: Extract<Step, { type: 'try' }>; onDone: () => void; last: boolean }) {
   const [code, setCode] = useState(step.starter);
-  const [checked, setChecked] = useState<null | boolean>(null);
+  const [checked, setChecked] = useState<null | { passed: boolean; missing: string[] }>(null);
   return (
     <>
       <h3 style={{ marginTop: 0 }}>✏️ {step.title}</h3>
@@ -138,12 +139,17 @@ function TryStep({ step, onDone, last }: { step: Extract<Step, { type: 'try' }>;
       {/* sandbox="" blocks scripts, forms and navigation, so learner code cannot touch the app or the account. */}
       <iframe title="Preview" sandbox="" srcDoc={code} style={{ width: '100%', height: 140, background: '#fff', border: '2px solid var(--line)', borderRadius: 12, marginTop: 10 }} />
       <div style={{ marginTop: 10 }}>
-        {checked === true ? (
-          <><p role="status" className="msg ok pop">🎉 Well done! That works.</p><button onClick={onDone}>{last ? 'Finish' : 'Next'}</button></>
+        {checked?.passed ? (
+          <><p role="status" className="msg ok pop">🎉 Well done! Your code contains the required words and tags. Check the preview too.</p><button onClick={onDone}>{last ? 'Finish' : 'Next'}</button></>
         ) : (
-          <button onClick={() => setChecked(stepIsDone(step, code))}>Check my code</button>
+          <button onClick={() => setChecked(checkExercise(step.mustContain, code))}>Check my code</button>
         )}
-        {checked === false && <p role="alert" className="msg error">Not quite yet. Read the instructions again and look for a missing tag or word.</p>}
+        {checked && !checked.passed && (
+          <div role="alert" className="msg error">
+            <p>Not quite yet. Look for these missing words or tags:</p>
+            <ul>{checked.missing.map((item, i) => <li key={i}><code>{item}</code></li>)}</ul>
+          </div>
+        )}
       </div>
     </>
   );
