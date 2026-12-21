@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { SyncClient } from '@desloop/sync-client';
 import { getLesson, stepIsDone, type Lesson, type Step } from '../lib/content';
+import { ContentRequestError } from '../lib/content-fetch';
 import { MentorPanel } from './mentor-panel';
 import { ExplainButton, RealLifeFacts } from './explain';
 import { Loop } from './mascot';
@@ -29,8 +30,13 @@ export function LessonPlayer({ client, lessonId, onExit }: Props) {
         if (!live) return;
         setLesson(l);
         setIndex(p?.completed ? 0 : Math.min(p?.furthestStep ?? 0, l.steps.length - 1)); // resume where the learner stopped
-      } catch {
-        if (live) setError('This lesson is not saved on this device yet. Connect once to download it.');
+      } catch (err) {
+        if (live) setError(err instanceof ContentRequestError
+          ? err.status === 403 ? 'This lesson is locked for your account.'
+            : err.status === 401 ? 'Your session has expired. Please sign in again.'
+              : err.status === 404 ? 'This lesson is no longer available.'
+                : 'Could not open this lesson. Please try again.'
+          : 'This lesson is not saved on this device yet. Connect once to download it.');
       }
     })();
     return () => { live = false; };
