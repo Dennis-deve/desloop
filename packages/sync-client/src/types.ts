@@ -79,6 +79,15 @@ export interface RejectedChange {
   at: string;
 }
 
+export interface ConflictNotice {
+  changeId: string;
+  entity: EntityType;
+  id: string;
+  conflictId?: string;
+  reason?: string;
+  at: string;
+}
+
 export type ProgressMutation = {
   lessonId: string;
   furthestStep: number;
@@ -116,6 +125,10 @@ export interface SyncStore {
   outbox(limit: number): Promise<OutboxChange[]>;
   removeFromOutbox(changeIds: string[]): Promise<void>;
   outboxSize(): Promise<number>;
+
+  /** Record and acknowledge conflict notices atomically across clients sharing the store. */
+  addConflictNotice(notice: ConflictNotice): Promise<void>;
+  dismissConflictNotices(changeIds: string[]): Promise<void>;
 
   getMeta<T = unknown>(key: string): Promise<T | undefined>;
   setMeta(key: string, value: unknown): Promise<void>;

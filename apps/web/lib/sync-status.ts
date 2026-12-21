@@ -1,4 +1,10 @@
-import type { TrySyncResult } from '@desloop/sync-client';
+import type { ConflictNotice, TrySyncResult } from '@desloop/sync-client';
+
+export function describeConflict(notice: ConflictNotice): string {
+  if (notice.conflictId) return 'A project edit was saved as a conflict copy. After syncing, open your projects and compare the copies.';
+  if (notice.reason === 'edited_since') return 'A project changed on another device and was not deleted. Review it before trying again.';
+  return 'A project conflict needs review. Check your projects before making further changes.';
+}
 
 /** Describe all outcomes, not just connectivity. The server can reject or conflict individual changes. */
 export function describeSync(result: TrySyncResult, pending: number): { status: string; notices: string[] } {

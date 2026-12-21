@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import type { SyncReport } from '@desloop/sync-client';
-import { describeSync } from '../lib/sync-status.ts';
+import { describeConflict, describeSync } from '../lib/sync-status.ts';
 
 function report(over: Partial<SyncReport> = {}): SyncReport {
   return { pushed: { applied: 0, merged: 0, duplicate: 0, conflict: 0, rejected: 0 }, pulled: 0, deferred: false, conflicts: [], ...over };
@@ -35,6 +35,13 @@ test('retains rejection and conflict warnings even when a pull was deferred or w
   assert.equal(result.notices.length, 2);
   assert.match(result.notices[0], /rejected/);
   assert.match(result.notices[1], /conflict copy/);
+});
+
+test('durable notices describe copies, refused deletes, and unknown conflicts accurately', () => {
+  const base = { changeId: 'c1', entity: 'project' as const, id: 'p1', at: '2026-12-10T08:00:00.000Z' };
+  assert.match(describeConflict({ ...base, conflictId: 'copy' }), /conflict copy/);
+  assert.match(describeConflict({ ...base, reason: 'edited_since' }), /not deleted/);
+  assert.match(describeConflict(base), /needs review/);
 });
 
 test('an unknown conflict does not claim a copy was created or a deletion was prevented', () => {

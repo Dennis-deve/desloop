@@ -125,6 +125,14 @@ export class SyncClient {
     return this.syncer.rejected();
   }
 
+  conflictNotices() {
+    return this.syncer.conflictNotices();
+  }
+
+  dismissConflictNotices(changeIds: string[]) {
+    return this.syncer.dismissConflictNotices(changeIds);
+  }
+
   // ------------------------------------------------------------ internals
 
   private makeChange(change: Omit<OutboxChange, 'changeId' | 'clientUpdatedAt'>): OutboxChange {
