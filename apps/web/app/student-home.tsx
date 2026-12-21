@@ -79,7 +79,9 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
     async (c: SyncClient) => {
       try {
         const r = await c.trySync();
-        setStatus(r.ok ? 'Saved to your account' : 'Saved on this device. Will sync when online.');
+        setStatus(!r.ok ? 'Saved on this device. Will sync when online.' : r.report.deferred
+          ? 'A project is still waiting to sync. Try syncing again.'
+          : 'Saved to your account');
       } catch {
         // Do not clear a session here: it may have been replaced by another tab while
         // this sync was waiting, and storage or server errors are not proof of logout.
@@ -177,6 +179,7 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
         {online ? 'Online' : 'Offline'} · {pending} change{pending === 1 ? '' : 's'} waiting to sync
         {status ? ` · ${status}` : ''}
       </p>
+      {online && client && <button className="ghost small" onClick={() => { void syncNow(client); }}>Sync now</button>}
       {saved !== null && saved >= catalog.filter((l) => !l.locked).length && <p data-testid="offline-ready" className="msg ok">All lessons are saved for offline use.</p>}
       {pyReady && <p data-testid="python-ready" className="msg ok">Python is saved for offline use.</p>}
 

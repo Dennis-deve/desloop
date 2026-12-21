@@ -133,6 +133,41 @@ describe.each(factories)('%s', (_name, make) => {
     expect(await store.outbox(10)).toEqual(queue);
   });
 
+  it('defers pulled projects with queued edits or deletes, without changing local data', async () => {
+    const time = '2026-12-10T08:00:00.000Z';
+    await store.putRecord(record('p', { serverVersion: 2, version: 1, data: { name: 'old', files: {} } }));
+    await store.mutateProject({ op: 'upsert', id: 'p', name: 'local', files: { a: 'local' }, changeId: 'c1', clientUpdatedAt: time });
+    const remote = record('p', { serverVersion: 5, version: 2, data: { name: 'remote', files: { a: 'remote' } } });
+    expect(await store.applyPulledProject(remote)).toBe(false);
+    expect((await store.getRecord('project', 'p'))?.data.name).toBe('local');
+    await store.mutateProject({ op: 'delete', id: 'p', changeId: 'c2', clientUpdatedAt: time });
+    expect(await store.applyPulledProject(remote)).toBe(false);
+    expect(await store.getRecord('project', 'p')).toMatchObject({ deleted: true });
+    await store.removeFromOutbox(['c2']);
+    expect(await store.applyPulledProject(remote)).toBe(true);
+    expect(await store.getRecord('project', 'p')).toEqual(remote);
+  });
+
+  it('applies a project pull when queued changes belong to another project', async () => {
+    await store.enqueue(change('other', 'other'));
+    const remote = record('p', { serverVersion: 7 });
+    expect(await store.applyPulledProject(remote)).toBe(true);
+    expect(await store.getRecord('project', 'p')).toEqual(remote);
+    expect(await store.outboxSize()).toBe(1);
+  });
+
+  it.each([true, false])('preserves local work when project pull and edit overlap (pull first: %s)', async (pullFirst) => {
+    const time = '2026-12-10T08:00:00.000Z';
+    await store.putRecord(record('p', { serverVersion: 1, version: 1, data: { name: 'old', files: {} } }));
+    const remote = record('p', { serverVersion: 2, version: 2, data: { name: 'remote', files: {} } });
+    const pull = () => store.applyPulledProject(remote);
+    const edit = () => store.mutateProject({ op: 'upsert', id: 'p', name: 'local', files: { a: 'new' }, changeId: 'c1', clientUpdatedAt: time });
+    const results = await Promise.all(pullFirst ? [pull(), edit()] : [edit(), pull()]);
+    expect(await store.getRecord('project', 'p')).toMatchObject({ data: { name: 'local', files: { a: 'new' } } });
+    expect(await store.outboxSize()).toBe(1);
+    expect(results[pullFirst ? 0 : 1]).toBe(pullFirst);
+  });
+
   it('atomically replaces project edits while preserving other queued work', async () => {
     await store.enqueue(change('other', 'other'));
     await store.mutateProject({ op: 'upsert', id: 'a', name: 'First', files: { 'index.html': 'one' }, changeId: 'c1', clientUpdatedAt: '2026-12-10T08:00:00.000Z' });
@@ -229,6 +264,18 @@ describe('IndexedDbStore persistence', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].data).toEqual({ lessonId: 'html-1', furthestStep: 8, completed: true });
     expect((await second.outbox(10)).every((c) => c.id === rows[0].id)).toBe(true);
+    await first.close();
+    await second.close();
+  });
+
+  it('does not overwrite pending project edits from another database connection', async () => {
+    const factory = new IDBFactory();
+    const first = new IndexedDbStore('shared-project-pull', factory);
+    const second = new IndexedDbStore('shared-project-pull', factory);
+    await first.putRecord(record('p', { serverVersion: 1, version: 1, data: { name: 'old', files: {} } }));
+    await second.mutateProject({ op: 'upsert', id: 'p', name: 'local', files: { a: 'new' }, changeId: 'c1', clientUpdatedAt: '2026-12-10T08:00:00.000Z' });
+    expect(await first.applyPulledProject(record('p', { serverVersion: 2, data: { name: 'remote', files: {} } }))).toBe(false);
+    expect((await first.getRecord('project', 'p'))?.data.name).toBe('local');
     await first.close();
     await second.close();
   });

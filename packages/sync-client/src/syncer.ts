@@ -11,6 +11,8 @@ import {
 export interface SyncReport {
   pushed: { applied: number; merged: number; duplicate: number; conflict: number; rejected: number };
   pulled: number;
+  /** A server page was left for retry because a local project edit still needs to sync. */
+  deferred: boolean;
   /** Projects whose offline edit was saved as a separate copy because another device edited first. */
   conflicts: Array<{ entity: string; id: string; conflictId?: string; reason?: string }>;
 }
@@ -73,6 +75,7 @@ export class Syncer {
     const report: SyncReport = {
       pushed: { applied: 0, merged: 0, duplicate: 0, conflict: 0, rejected: 0 },
       pulled: 0,
+      deferred: false,
       conflicts: [],
     };
 
@@ -88,8 +91,15 @@ export class Syncer {
     let since = (await this.store.getMeta<number>(CURSOR_KEY)) ?? 0;
     for (;;) {
       const page = await this.transport.pull(since, this.pullLimit);
-      for (const change of page.changes) await this.applyServerChange(change);
-      report.pulled += page.changes.length;
+      for (const change of page.changes) {
+        if (!await this.applyServerChange(change)) {
+          // Do not advance past a project whose newer local edit is still queued.
+          // The page can be safely revisited after the outbox is pushed.
+          report.deferred = true;
+          return report;
+        }
+        report.pulled++;
+      }
       since = page.nextSince;
       await this.store.setMeta(CURSOR_KEY, since);
       if (!page.hasMore) break;
@@ -163,7 +173,7 @@ export class Syncer {
     await this.store.setMeta(REJECTED_KEY, kept.slice(-MAX_REJECTED_KEPT));
   }
 
-  private async applyServerChange(change: ServerChange): Promise<void> {
+  private async applyServerChange(change: ServerChange): Promise<boolean> {
     const record: LocalRecord = {
       entity: change.entity,
       id: change.id,
@@ -176,8 +186,11 @@ export class Syncer {
     if (change.entity === 'lesson_progress') {
       // Read and merge in the same transaction as the write, so a newer local save cannot be overwritten.
       await this.store.applyPulledProgress(record);
+    } else if (change.entity === 'project') {
+      return this.store.applyPulledProject(record);
     } else {
       await this.store.putRecord(record);
     }
+    return true;
   }
 }
