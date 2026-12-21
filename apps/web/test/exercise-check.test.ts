@@ -41,6 +41,31 @@ test('HTML rules require an actual element containing the text and a closing tag
   ]) assert.equal(checkExercise(required, code, validation).passed, false, code);
 });
 
+test('CSS rules check declarations in real style elements, not comments or unrelated rules', () => {
+  const validation = { kind: 'css' as const, declarations: [{ selector: 'h1', property: 'color', value: 'red' }] };
+  const required = ['h1', 'color', 'red'];
+  for (const code of [
+    '<style>h1 { color: red; }</style>',
+    '<style>H1, p { COLOR: RED }</style>',
+    '<style>h1{ color:red !important }</style>',
+  ]) assert.equal(checkExercise(required, code, validation).passed, true, code);
+  for (const code of [
+    '<!-- <style>h1 { color: red; }</style> -->',
+    '<style>/* h1 { color: red; } */</style>',
+    '<style>h1 { color: blue; } p { color: red; }</style>',
+    '<style>h1 { content: "color:red"; }</style>',
+    '<h1 style="color:red">Hello</h1>',
+  ]) assert.equal(checkExercise(required, code, validation).passed, false, code);
+});
+
+test('CSS size checks require the correct selector, property and value', () => {
+  const validation = { kind: 'css' as const, declarations: [{ selector: 'p', property: 'font-size', value: '24px' }] };
+  assert.equal(checkExercise(['font-size', '24px'], '<style>p { font-size: 24px; }</style>', validation).passed, true);
+  for (const css of ['p { font-size: 12px; }', 'h1 { font-size: 24px; }', 'p { margin: 24px; }']) {
+    assert.equal(checkExercise(['font-size', '24px'], `<style>${css}</style>`, validation).passed, false, css);
+  }
+});
+
 test('HTML rules check multiple elements and still apply other text requirements', () => {
   const validation = { kind: 'html' as const, elements: [{ tag: 'h1' }, { tag: 'p', requireClosingTag: true }] };
   const required = ['<h1>', '<p>', '</p>', 'welcome'];

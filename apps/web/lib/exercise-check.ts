@@ -1,9 +1,9 @@
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
+import * as cssTree from 'css-tree';
 
-export type ExerciseValidation = {
-  kind: 'html';
-  elements: Array<{ tag: string; textIncludes?: string; requireClosingTag?: boolean }>;
-};
+export type ExerciseValidation =
+  | { kind: 'html'; elements: Array<{ tag: string; textIncludes?: string; requireClosingTag?: boolean }> }
+  | { kind: 'css'; declarations: Array<{ selector: string; property: string; value: string }> };
 type Node = DefaultTreeAdapterMap['childNode'];
 type Element = DefaultTreeAdapterMap['element'];
 
@@ -34,16 +34,48 @@ function visibleText(node: Element): string {
   return parts.join(''); // HTML comments are not learner-visible text.
 }
 
-/** Optional HTML rules check actual parsed elements; other requirements remain simple text checks. */
+type CssRequirement = Extract<ExerciseValidation, { kind: 'css' }>['declarations'][number];
+
+/** Check top-level rules in real style elements without attaching CSS to the page or loading resources. */
+function hasCssDeclaration(nodes: Element[], required: CssRequirement): boolean {
+  for (const node of nodes) {
+    if (node.tagName !== 'style') continue;
+    const source = node.childNodes.map((child) => child.nodeName === '#text' && 'value' in child ? child.value : '').join('');
+    let invalid = false;
+    try {
+      const sheet = cssTree.parse(source, { context: 'stylesheet', onParseError: () => { invalid = true; } });
+      let found = false;
+      if (sheet.type !== 'StyleSheet') continue;
+      sheet.children.forEach((rule) => {
+        if (rule.type !== 'Rule' || rule.prelude?.type !== 'SelectorList') return;
+        let matchesSelector = false;
+        rule.prelude.children.forEach((selector) => {
+          if (cssTree.generate(selector).toLowerCase() === required.selector.toLowerCase()) matchesSelector = true;
+        });
+        if (!matchesSelector) return;
+        rule.block.children.forEach((decl) => {
+          if (decl.type === 'Declaration' && decl.property.toLowerCase() === required.property.toLowerCase() &&
+              cssTree.generate(decl.value).toLowerCase() === required.value.toLowerCase()) found = true;
+        });
+      });
+      if (!invalid && found) return true;
+    } catch { /* Invalid CSS should not pass the exercise. */ }
+  }
+  return false;
+}
+
+/** Optional structural rules check parsed content; other requirements remain simple text checks. */
 export function checkExercise(required: readonly string[], code: string, validation?: ExerciseValidation): { passed: boolean; missing: string[] } {
   const text = code.toLowerCase();
   const rules = validation?.kind === 'html' ? validation.elements : [];
+  const cssRules = validation?.kind === 'css' ? validation.declarations : [];
   const missing = required.filter((item) => {
     const token = item.toLowerCase();
     const tag = /^<(\/)?([a-z][a-z0-9-]*)>$/.exec(token);
     // A structural rule is stronger than an exact substring (and allows attributes).
     if (tag && rules.some((rule) => rule.tag === tag[2] && (!tag[1] || rule.requireClosingTag))) return false;
     if (rules.some((rule) => rule.textIncludes?.toLowerCase() === token)) return false;
+    if (cssRules.some((rule) => [rule.selector, rule.property, rule.value].some((part) => part.toLowerCase() === token))) return false;
     return !text.includes(token);
   });
 
@@ -60,6 +92,12 @@ export function checkExercise(required: readonly string[], code: string, validat
         const closingHint = rule.requireClosingTag ? ` with a closing </${rule.tag}> tag` : '';
         missing.push(`<${rule.tag}> element${textHint}${closingHint}`);
       }
+    }
+  }
+  if (cssRules.length) {
+    const nodes = elementsIn(parseFragment(code).childNodes);
+    for (const rule of cssRules) {
+      if (!hasCssDeclaration(nodes, rule)) missing.push(`${rule.selector} { ${rule.property}: ${rule.value}; }`);
     }
   }
   return { passed: missing.length === 0, missing };

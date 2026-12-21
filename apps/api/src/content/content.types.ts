@@ -12,14 +12,24 @@ const tryIt = z.object({
   /** Every text here must appear in the learner's code (case-insensitive) for the step to count as done. */
   mustContain: z.array(z.string().min(1)).min(1),
   /** Optional structural checks. Legacy lessons keep their existing text-only checks. */
-  validation: z.object({
-    kind: z.literal('html'),
-    elements: z.array(z.object({
-      tag: z.string().regex(/^[a-z][a-z0-9-]*$/),
-      textIncludes: z.string().min(1).max(200).optional(),
-      requireClosingTag: z.boolean().optional(),
-    })).min(1).max(10),
-  }).optional(),
+  validation: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('html'),
+      elements: z.array(z.object({
+        tag: z.string().regex(/^[a-z][a-z0-9-]*$/),
+        textIncludes: z.string().min(1).max(200).optional(),
+        requireClosingTag: z.boolean().optional(),
+      })).min(1).max(10),
+    }),
+    z.object({
+      kind: z.literal('css'),
+      declarations: z.array(z.object({
+        selector: z.string().regex(/^[a-z][a-z0-9-]*$/),
+        property: z.string().regex(/^[a-z][a-z0-9-]*$/),
+        value: z.string().trim().min(1).max(100),
+      })).min(1).max(10),
+    }),
+  ]).optional(),
   why,
 });
 const quiz = z
