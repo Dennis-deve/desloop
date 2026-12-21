@@ -5,7 +5,7 @@ A phase is complete only when its exit criteria are verified; a merged improveme
 | Phase | Work | Status and remaining exit criteria |
 | --- | --- | --- |
 | 1 | Reliable baseline | In progress: CI and setup documented; verify a complete learner journey on the hosted environment, review ZIP history for sensitive data, and verify backups/restore and outstanding feature inventory. |
-| 2 | Core learning | In progress: lesson exercise feedback improved. Expand and review curriculum, assess exercises more robustly than text matching, test onboarding and learner journeys on phones, and review accessibility and bandwidth. |
+| 2 | Core learning | In progress: lesson exercise feedback improved; the two introductory HTML exercises have opt-in structural checks. Expand and review curriculum, improve checks for other exercises, test onboarding and learner journeys on phones, and review accessibility and bandwidth. |
 | 3 | Offline reliability | In progress: cache update and server error handling improved. Verify account isolation on shared devices, unsynced data migration, conflicts, storage failures, and real-device offline/reconnect behaviour. |
 | 4 | Security and safeguarding | Not complete: independent security, privacy, child-safety, moderation and incident-response review required. |
 | 5 | AI reliability | In progress elsewhere: provider, safety and quality evaluation and production operations still need independent verification. |

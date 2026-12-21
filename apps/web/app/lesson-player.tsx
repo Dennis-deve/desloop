@@ -140,9 +140,9 @@ function TryStep({ step, onDone, last }: { step: Extract<Step, { type: 'try' }>;
       <iframe title="Preview" sandbox="" srcDoc={code} style={{ width: '100%', height: 140, background: '#fff', border: '2px solid var(--line)', borderRadius: 12, marginTop: 10 }} />
       <div style={{ marginTop: 10 }}>
         {checked?.passed ? (
-          <><p role="status" className="msg ok pop">🎉 Well done! Your code contains the required words and tags. Check the preview too.</p><button onClick={onDone}>{last ? 'Finish' : 'Next'}</button></>
+          <><p role="status" className="msg ok pop">🎉 Well done! Your code passed this exercise's checks. Check the preview too.</p><button onClick={onDone}>{last ? 'Finish' : 'Next'}</button></>
         ) : (
-          <button onClick={() => setChecked(checkExercise(step.mustContain, code))}>Check my code</button>
+          <button onClick={() => setChecked(checkExercise(step.mustContain, code, step.validation))}>Check my code</button>
         )}
         {checked && !checked.passed && (
           <div role="alert" className="msg error">

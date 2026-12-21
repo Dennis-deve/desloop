@@ -1,0 +1,27 @@
+import { LESSONS } from '../src/content/lessons';
+import { stepSchema } from '../src/content/content.types';
+
+describe('lesson exercise validation rules', () => {
+  const base = { type: 'try', title: 'Heading', instructions: 'Make a heading', starter: '', mustContain: ['hello'], why: 'Headings help people read a page.' };
+
+  it('keeps older text-only exercises valid', () => {
+    expect(stepSchema.safeParse(base).success).toBe(true);
+  });
+
+  it('validates optional HTML rules and rejects invalid tags', () => {
+    const validation = { kind: 'html', elements: [{ tag: 'h1', textIncludes: 'hello', requireClosingTag: true }] };
+    expect(stepSchema.safeParse({ ...base, validation }).success).toBe(true);
+    expect(stepSchema.safeParse({ ...base, validation: { kind: 'html', elements: [{ tag: '<h1>' }] } }).success).toBe(false);
+    expect(stepSchema.safeParse({ ...base, validation: { kind: 'html', elements: [] } }).success).toBe(false);
+  });
+
+  it('ships structural rules for both introductory HTML exercises', () => {
+    const first = LESSONS.find((lesson) => lesson.id === 'html-intro')!;
+    const exercises = first.steps.filter((step) => step.type === 'try');
+    expect(exercises).toHaveLength(2);
+    for (const step of exercises) {
+      expect(stepSchema.safeParse(step).success).toBe(true);
+      if (step.type === 'try') expect(step.validation?.kind).toBe('html');
+    }
+  });
+});
