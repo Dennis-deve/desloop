@@ -1,5 +1,6 @@
 import { API_URL, getAccessToken } from './session';
 import { fetchContentJson } from './content-fetch';
+import { openContentCache } from './content-cache';
 import { checkExercise, type ExerciseValidation } from './exercise-check';
 
 export interface RealLife { whatItIs: string; whatItDoes: string; whereUsed: string[]; youCouldBuild: string }
@@ -14,17 +15,11 @@ export interface CatalogEntry { id: string; title: string; track: string; order:
 export interface Catalog { contentVersion: number; lessons: CatalogEntry[] }
 export interface Lesson { id: string; title: string; track: string; realLife: RealLife; steps: Step[] }
 
-const CACHE = 'desloop-content-v1';
-
-async function cacheOpen(): Promise<Cache | null> {
-  try { return 'caches' in globalThis ? await caches.open(CACHE) : null; } catch { return null; }
-}
-
 /** Network first so learners get updates; the saved copy answers when there is no connection. */
 async function getJson<T>(path: string): Promise<T> {
   const url = API_URL + path;
-  const cache = await cacheOpen();
   const token = await getAccessToken();
+  const cache = await openContentCache(token, 'caches' in globalThis ? caches : null);
   return fetchContentJson<T>(url, token, cache);
 }
 
