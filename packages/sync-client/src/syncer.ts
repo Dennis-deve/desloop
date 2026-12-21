@@ -34,6 +34,7 @@ export class Syncer {
   private readonly maxBatchBytes: number;
   private readonly pullLimit: number;
   private readonly now: () => string;
+  private running: Promise<SyncReport> | null = null;
 
   constructor(
     private readonly store: SyncStore,
@@ -52,6 +53,19 @@ export class Syncer {
    * so the caller can simply try again later.
    */
   async syncOnce(): Promise<SyncReport> {
+    // The same tab may request sync from multiple events at once. Share the in-flight
+    // operation so two pushes/pulls cannot race each other within this client.
+    if (this.running) return this.running;
+    const operation = this.performSync();
+    this.running = operation;
+    try {
+      return await operation;
+    } finally {
+      if (this.running === operation) this.running = null;
+    }
+  }
+
+  private async performSync(): Promise<SyncReport> {
     const report: SyncReport = {
       pushed: { applied: 0, merged: 0, duplicate: 0, conflict: 0, rejected: 0 },
       pulled: 0,

@@ -158,6 +158,48 @@ describe('project edits', () => {
 });
 
 describe('syncing', () => {
+  it('shares one in-flight sync across overlapping requests in the same client', async () => {
+    const { client, transport } = await setup();
+    await client.recordProgress('html-1', 3);
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const push = transport.push.bind(transport);
+    let pushCount = 0;
+    transport.push = async (deviceId, changes) => {
+      pushCount++;
+      started();
+      await gate;
+      return push(deviceId, changes);
+    };
+
+    const first = client.sync();
+    await entered;
+    const second = client.sync();
+    const third = client.trySync();
+    release();
+    const [a, b, c] = await Promise.all([first, second, third]);
+    expect(pushCount).toBe(1);
+    expect(transport.pullCalls).toEqual([0]);
+    expect(a).toEqual(b);
+    expect(c).toEqual({ ok: true, report: a });
+    expect(await client.pendingCount()).toBe(0);
+  });
+
+  it('clears the in-flight sync after failure so a later retry works', async () => {
+    const { client, transport } = await setup();
+    await client.recordProgress('html-1', 3);
+    transport.online = false;
+    const [a, b] = await Promise.all([client.trySync(), client.trySync()]);
+    expect(a).toEqual({ ok: false, offline: true });
+    expect(b).toEqual({ ok: false, offline: true });
+    expect(await client.pendingCount()).toBe(1);
+    transport.online = true;
+    expect((await client.trySync()).ok).toBe(true);
+    expect(await client.pendingCount()).toBe(0);
+  });
+
   it('sends the outbox, empties it and stores the pull cursor', async () => {
     const { client, transport, store } = await setup();
     await client.recordProgress('html-1', 3);
