@@ -414,6 +414,60 @@ describe('syncing', () => {
     expect(await client.pendingCount()).toBe(1);
   });
 
+  it('keeps server-internal failures queued, acknowledges other results, and retries later with the same ID', async () => {
+    const { client, transport, store } = await setup();
+    await client.recordQuizAttempt({ quizId: 'q1', score: 10, answers: [] });
+    await client.recordQuizAttempt({ quizId: 'q2', score: 20, answers: [] });
+    await client.recordQuizAttempt({ quizId: 'q3', score: 30, answers: [] });
+    const [retry, applied, rejected] = await store.outbox(10);
+    transport.onPush = (changes) => changes.map((c) => c.changeId === retry.changeId
+      ? { changeId: c.changeId, status: 'rejected', reason: 'error' }
+      : c.changeId === rejected.changeId
+        ? { changeId: c.changeId, status: 'rejected', reason: 'invalid' }
+        : { changeId: c.changeId, status: 'applied', id: c.id, version: 1, serverVersion: 1 });
+    const first = await client.sync();
+    expect(first.retryable).toBe(1);
+    expect(first.pushed.applied).toBe(1);
+    expect(first.pushed.rejected).toBe(1);
+    expect(transport.pushCalls).toHaveLength(1);
+    expect(await store.outbox(10)).toEqual([retry]);
+    expect((await client.rejectedChanges()).map((c) => c.changeId)).toEqual([rejected.changeId]);
+    expect((await store.getRecord('quiz_attempt', applied.id))?.serverVersion).toBe(1);
+
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'applied', id: c.id, version: 1, serverVersion: 2 }));
+    const second = await client.sync();
+    expect(second.retryable).toBe(0);
+    expect(transport.pushCalls[1]).toEqual([retry]);
+    expect(await client.pendingCount()).toBe(0);
+  });
+
+  it('does not repeatedly push an error response in one sync', async () => {
+    const { client, transport, store } = await setup();
+    await client.recordProgress('html-1', 3);
+    const original = await store.outbox(1);
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'rejected', reason: 'error' }));
+    const report = await client.sync();
+    expect(report.retryable).toBe(1);
+    expect(transport.pushCalls).toHaveLength(1);
+    expect(await store.outbox(1)).toEqual(original);
+    expect(await client.rejectedChanges()).toEqual([]);
+  });
+
+  it('does not overwrite a project after an internal push error when pulling its server copy', async () => {
+    const { client, transport, store } = await setup();
+    await store.putRecord({ entity: 'project', id: 'p1', data: { name: 'old', files: {} }, deleted: false, version: 1, serverVersion: 1 });
+    await client.saveProject({ id: 'p1', name: 'local', files: { a: 'new' } });
+    await store.setMeta('cursor', 1);
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'rejected', reason: 'error' }));
+    transport.pullPages = [{ changes: [serverChange({ entity: 'project', id: 'p1', serverVersion: 2, data: { name: 'server', files: {}, version: 2 } })], nextSince: 2, hasMore: false }];
+    const report = await client.sync();
+    expect(report.retryable).toBe(1);
+    expect(report.deferred).toBe(true);
+    expect(await store.getMeta('cursor')).toBe(1);
+    expect((await client.listProjects())[0].data.name).toBe('local');
+    expect(await client.pendingCount()).toBe(1);
+  });
+
   it('removes a rejected change from the outbox and remembers why', async () => {
     const { client, transport } = await setup();
     await client.recordProgress('html-1', 3);
@@ -546,6 +600,27 @@ describe('reconciling with the server', () => {
 });
 
 describe('with IndexedDB storage', () => {
+  it('retains a server-error change across restart and retries it unchanged', async () => {
+    const factory = new IDBFactory();
+    const transport = new FakeTransport();
+    const store = new IndexedDbStore('retry-error', factory);
+    const first = await SyncClient.create({ store, transport, uuid: sequentialUuid });
+    await first.recordQuizAttempt({ quizId: 'q1', score: 70, answers: ['a'] });
+    const original = await store.outbox(10);
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'rejected', reason: 'error' }));
+    expect((await first.sync()).retryable).toBe(1);
+    await store.close();
+
+    const reopened = new IndexedDbStore('retry-error', factory);
+    const second = await SyncClient.create({ store: reopened, transport, uuid: sequentialUuid });
+    expect(await reopened.outbox(10)).toEqual(original);
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'applied', id: c.id, serverVersion: 9, version: 1 }));
+    await second.sync();
+    expect(transport.pushCalls[1]).toEqual(original);
+    expect(await second.pendingCount()).toBe(0);
+    await reopened.close();
+  });
+
   it('survives an app restart: queued work is still there and syncs afterwards', async () => {
     const factory = new IDBFactory();
     const transport = new FakeTransport();

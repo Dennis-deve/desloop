@@ -13,6 +13,8 @@ import { CONFLICT_NOTICES_KEY } from './conflict-notices';
 export interface SyncReport {
   pushed: { applied: number; merged: number; duplicate: number; conflict: number; rejected: number };
   pulled: number;
+  /** Changes the server could not process due to an internal error; these remain queued. */
+  retryable: number;
   /** A server page was left for retry because a local project edit still needs to sync. */
   deferred: boolean;
   /** Projects whose offline edit was saved as a separate copy because another device edited first. */
@@ -77,6 +79,7 @@ export class Syncer {
     const report: SyncReport = {
       pushed: { applied: 0, merged: 0, duplicate: 0, conflict: 0, rejected: 0 },
       pulled: 0,
+      retryable: 0,
       deferred: false,
       conflicts: [],
     };
@@ -87,7 +90,8 @@ export class Syncer {
 
       const results = await this.transport.push(this.opts.deviceId, batch);
       const handled = await this.applyResults(batch, results, report);
-      if (handled === 0) break; // the server answered none of them; do not spin
+      // Do not hammer the server or spin on an error that cannot succeed immediately.
+      if (handled === 0 || report.retryable > 0) break;
     }
 
     let since = (await this.store.getMeta<number>(CURSOR_KEY)) ?? 0;
@@ -141,6 +145,12 @@ export class Syncer {
     for (const change of batch) {
       const result = byChangeId.get(change.changeId);
       if (!result) continue; // stays in the outbox for the next attempt
+      // The API uses reason 'error' for an internal failure rolled back to a savepoint.
+      // It did not commit the change: keep the same ID and payload for a later retry.
+      if (result.status === 'rejected' && result.reason === 'error') {
+        report.retryable++;
+        continue;
+      }
       done.push(change.changeId);
       report.pushed[result.status]++;
 
