@@ -1,5 +1,6 @@
 import { API_URL, getAccessToken } from './session';
 import { fetchContentJson } from './content-fetch';
+import { checkExercise } from './exercise-check';
 
 export interface RealLife { whatItIs: string; whatItDoes: string; whereUsed: string[]; youCouldBuild: string }
 
@@ -42,6 +43,5 @@ export async function downloadAll(): Promise<number> {
 
 export function stepIsDone(step: Step, code: string): boolean {
   if (step.type !== 'try') return true;
-  const text = code.toLowerCase();
-  return step.mustContain.every((m) => text.includes(m.toLowerCase()));
+  return checkExercise(step.mustContain, code).passed;
 }

@@ -1,0 +1,18 @@
+# Development phase tracker
+
+A phase is complete only when its exit criteria are verified; a merged improvement alone does not complete the phase. Update this file as work is verified. Automated tests do not replace real-device, security, safeguarding, or operational reviews.
+
+| Phase | Work | Status and remaining exit criteria |
+| --- | --- | --- |
+| 1 | Reliable baseline | In progress: CI and setup documented; verify a complete learner journey on the hosted environment, review ZIP history for sensitive data, and verify backups/restore and outstanding feature inventory. |
+| 2 | Core learning | In progress: lesson exercise feedback improved. Expand and review curriculum, assess exercises more robustly than text matching, test onboarding and learner journeys on phones, and review accessibility and bandwidth. |
+| 3 | Offline reliability | In progress: cache update and server error handling improved. Verify account isolation on shared devices, unsynced data migration, conflicts, storage failures, and real-device offline/reconnect behaviour. |
+| 4 | Security and safeguarding | Not complete: independent security, privacy, child-safety, moderation and incident-response review required. |
+| 5 | AI reliability | In progress elsewhere: provider, safety and quality evaluation and production operations still need independent verification. |
+| 6 | Parents, schools and staff | Not complete: verify full role-specific workflows and pilot with appropriate users. |
+| 7 | Payments and operations | Not complete: verify sandbox payments, refunds, reconciliation and legal/operational controls before real transactions. |
+| 8 | Labs and advanced products | Not complete: review, test and prioritize each lab individually. |
+| 9 | Community and growth | Not complete: operational safeguards, moderation staffing, approvals and pilot required before enabling sensitive modules. |
+| 10 | Production operations | Not complete: staging, monitoring, backup/restore, rollback, capacity and support ownership require verification. |
+
+See `DEVELOPMENT-BASELINE.md` for setup and release checks. Work on other branches may change these statuses; check current `main` and open pull requests before starting overlapping work.
