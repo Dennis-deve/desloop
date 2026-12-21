@@ -24,6 +24,11 @@ This blueprint creates two **free Render web services**, the API and Next.js app
 
 The API must be configured with HTTPS CORS origins and strong independent secrets or its production safety checks will refuse to start. If the database wakes slowly, startup/health checks may need a retry. Keep `AUTO_MIGRATE` enabled only while using an unpooled database URL and ensure the database is backed up before later migrations.
 
+## Added since this guide was written
+- Also set `WEB_URL` (the web service's https address) and `PUBLIC_API_URL` (the API's https address) on the API, and `NEXT_PUBLIC_SITE_URL` (the web address, or your own domain) on the web service, then redeploy the web service. These feed sign-in with Google/Microsoft/Apple, the sitemap and share previews. See `docs/SEO.md`.
+- Search engines: Render's free `onrender.com` address can be listed, but a custom domain ranks better.
+- On the free plan the API sleeps when idle, so scheduled jobs (reminders, email) only run while it is awake. Use a paid instance before relying on reminders.
+
 ## Important limitations
 
 - Render free services spin down after inactivity; the first request after sleep may take about a minute. Two running services share the workspace's free instance hours. Check current quotas, bandwidth/build limits and possible charges before deploying: https://render.com/docs/free.

@@ -11,6 +11,7 @@ from .gateway import Gateway
 from .providers import OpenAICompatibleProvider
 from .safeguard import assess
 from . import voice
+from .retrieval import KnowledgeBase
 
 
 def build_gateway() -> Gateway:
@@ -25,7 +26,8 @@ def build_gateway() -> Gateway:
 
 app = FastAPI(title="desloop AI service", version="0.2.0")
 gateway = build_gateway()
-graph = build_graph(gateway)
+kb = KnowledgeBase()
+graph = build_graph(gateway, kb)
 
 
 class AskIn(BaseModel):
@@ -59,7 +61,7 @@ async def ask(body: AskIn, x_service_key: str | None = Header(default=None)):
     _check_key(x_service_key)
     state = await graph.ainvoke(body.model_dump())
     a = state["answer"]
-    return {"text": a.text, "source": a.source, "degraded": a.degraded, "queued": a.queued, "safety": state.get("safety", False), "validated": state.get("blocked_reason") is None, "blocked_reason": state.get("blocked_reason")}
+    return {"text": a.text, "source": a.source, "degraded": a.degraded, "queued": a.queued, "safety": state.get("safety", False), "validated": state.get("blocked_reason") is None, "blocked_reason": state.get("blocked_reason"), "sources": state.get("sources", [])}
 
 
 class DraftIn(BaseModel):
@@ -132,3 +134,26 @@ async def voice_speak(body: SpeakIn, x_service_key: str | None = Header(default=
         raise HTTPException(status_code=400, detail="Nothing to read")
     except voice.VoiceUnavailable as e:
         raise HTTPException(status_code=503, detail=str(e))
+
+
+class DocIn(BaseModel):
+    id: str = Field(min_length=1, max_length=80)
+    title: str = Field(max_length=120)
+    text: str = Field(max_length=4000)
+
+
+class SyncIn(BaseModel):
+    docs: list[DocIn] = Field(max_length=500)
+
+
+@app.post("/knowledge/sync")
+async def knowledge_sync(body: SyncIn, x_service_key: str | None = Header(default=None)):
+    """The API sends the approved lesson text here. It replaces what was there before."""
+    _check_key(x_service_key)
+    return {"docs": kb.replace([d.model_dump() for d in body.docs])}
+
+
+@app.get("/knowledge/stats")
+async def knowledge_stats(x_service_key: str | None = Header(default=None)):
+    _check_key(x_service_key)
+    return {"docs": len(kb.docs)}
