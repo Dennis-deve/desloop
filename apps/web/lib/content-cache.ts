@@ -1,19 +1,9 @@
-/**
- * Select a content cache for the account named by an access token. This is a namespace,
- * not authentication: the API still verifies tokens and browser storage is not protected
- * against someone who controls the browser or its scripts.
- */
+import { accessTokenSubject } from './account-subject.ts';
+
+/** Select an account namespace, not an authentication boundary. */
 export function contentCacheName(token: string): string | null {
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return null;
-    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-    if (payload.typ !== 'access' || typeof payload.sub !== 'string' ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.sub)) return null;
-    return `desloop-content-v2-${payload.sub.toLowerCase()}`;
-  } catch {
-    return null;
-  }
+  const subject = accessTokenSubject(token);
+  return subject ? `desloop-content-v2-${subject}` : null;
 }
 
 /** Legacy shared caches are deliberately not read or removed: their ownership is unknown. */
