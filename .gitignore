@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.next/
+.env
+.env.*
+!.env.example
+coverage/
+*.log
+.DS_Store
+__pycache__/
+.venv/
+.pytest_cache/
+*.egg-info/
+*.tsbuildinfo
+apps/web/public/pyodide/
+sites/download/dist/
+next-env.d.ts

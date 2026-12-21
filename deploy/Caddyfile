@@ -1,0 +1,71 @@
+# Load balancer and HTTPS in front of several copies of the API and web app.
+# Replace the two names in .env (APP_DOMAIN, API_DOMAIN). Caddy gets free HTTPS certificates automatically.
+#
+# How it keeps the service up:
+#  - Requests go to the copy with the fewest requests in progress (least_conn).
+#  - Every 5 seconds Caddy asks each copy "are you ready?" (/health/ready). A copy that is draining for a deploy,
+#    or has lost its database, is taken out of rotation until it is ready again.
+#  - If a copy refuses a connection or fails mid-way, Caddy quietly tries another copy for up to 5 seconds.
+#  - A copy that keeps failing is rested for 30 seconds (passive check) so users do not keep hitting it.
+#  - If every copy is down, people see a friendly page, and the app's saved lessons keep working offline.
+(common) {
+	encode zstd gzip
+	header {
+		-Server
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-X-Powered-By
+	}
+}
+
+{$APP_DOMAIN} {
+	import common
+	reverse_proxy web1:3000 web2:3000 {
+		lb_policy least_conn
+		lb_try_duration 5s
+		lb_try_interval 250ms
+		health_uri /healthz
+		health_interval 5s
+		health_timeout 2s
+		fail_duration 30s
+		max_fails 3
+		transport http {
+			dial_timeout 2s
+			response_header_timeout 30s
+		}
+	}
+	handle_errors {
+		@down expression {err.status_code} in [502, 503, 504]
+		handle @down {
+			header Content-Type "text/html; charset=utf-8"
+			header Retry-After "5"
+			respond `<!doctype html><meta name=viewport content="width=device-width"><title>desloop is catching its breath</title><body style="font-family:system-ui;text-align:center;padding:12vh 1rem"><h1>desloop is catching its breath</h1><p>Please try again in a minute. Lessons already saved on your device still work offline.</p>` 503
+		}
+	}
+}
+
+{$API_DOMAIN} {
+	import common
+	reverse_proxy api1:3001 api2:3001 api3:3001 {
+		lb_policy least_conn
+		lb_try_duration 5s
+		lb_try_interval 250ms
+		health_uri /health/ready
+		health_interval 5s
+		health_timeout 2s
+		health_status 2xx
+		fail_duration 30s
+		max_fails 3
+		# Longer than any normal request (AI answers can take a while), shorter than a hung one.
+		transport http {
+			dial_timeout 2s
+			response_header_timeout 60s
+		}
+	}
+	handle_errors {
+		header Content-Type "application/json"
+		header Retry-After "5"
+		respond `{"statusCode":503,"message":"The server is busy right now. Please try again in a moment."}` 503
+	}
+}

@@ -1,0 +1,25 @@
+# Needs an ingress controller (for example ingress-nginx) and cert-manager for HTTPS. Edit the domains.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: desloop
+  namespace: desloop
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout http_502 http_503 http_504"
+    nginx.ingress.kubernetes.io/proxy-next-upstream-tries: "3"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [app.example.com, api.example.com]
+      secretName: desloop-tls
+  rules:
+    - host: app.example.com
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: web, port: { number: 3000 } } } }
+    - host: api.example.com
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: api, port: { number: 3001 } } } }

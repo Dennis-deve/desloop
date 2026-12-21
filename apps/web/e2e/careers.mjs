@@ -1,0 +1,37 @@
+// Careers for a 13-17 learner. Usage: node e2e/careers.mjs <teen-username> <password>
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [user, pass] = process.argv.slice(2);
+const check = (c, m) => { if (!c) { console.error('FAIL:', m); process.exit(1); } console.log('ok  ', m); };
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ acceptDownloads: true });
+const page = await ctx.newPage();
+await page.goto('http://localhost:3000/signin');
+await page.fill('input[autocomplete=username]', user);
+await page.fill('input[type=password]', pass);
+await page.click('button:has-text("Sign in")');
+await page.waitForSelector('[data-testid=open-careers]:not([disabled])');
+check(true, 'a 13 to 17 learner sees Careers');
+await page.click('[data-testid=open-careers]'); await page.waitForSelector('text=Back to lessons');
+await page.fill('[data-testid=cv-name]', 'Ama');
+await page.fill('[data-testid=cv-about]', 'Reach me at ama@example.com');
+await page.locator('[data-testid=cv-privacy]').first().waitFor();
+check((await page.locator('[data-testid=cv-tips]').textContent()).includes('email address'), 'an email address triggers a privacy warning');
+await page.fill('[data-testid=cv-about]', 'I love building small games and I want to learn how robots see.');
+await page.waitForFunction(() => !document.querySelector('[data-testid=cv-privacy]'));
+check(true, 'removing it clears the warning');
+await page.click('[data-testid=cv-add-project]');
+await page.waitForFunction(() => document.querySelector('[data-testid=cv-state]')?.textContent?.includes('Saved'));
+const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-testid=cv-download]')]);
+check(dl.suggestedFilename().endsWith('-cv.html'), 'CV downloads');
+await page.reload(); // the lab has its own address, so a reload comes straight back to it
+await page.waitForSelector('text=Back to lessons');
+await page.waitForFunction(() => document.querySelector('[data-testid=cv-name]')?.value === 'Ama');
+check(true, 'the CV is still there after a reload');
+await page.click('[data-testid=tab-interview]');
+const q1 = await page.locator('[data-testid=iv-question]').textContent();
+await page.click('[data-testid=iv-next]');
+check((await page.locator('[data-testid=iv-question]').textContent()) !== q1, 'next question works');
+await page.click('[data-testid=iv-tip-btn]');
+check(await page.locator('[data-testid=iv-tip]').count() === 1, 'tip shows');
+await browser.close(); console.log('ALL PASSED');

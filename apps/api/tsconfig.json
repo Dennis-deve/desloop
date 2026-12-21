@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "outDir": "dist",
+    "baseUrl": ".",
+    "incremental": true,
+    "isolatedModules": true,
+    "types": ["node", "jest"],
+    "paths": {
+      "@desloop/sync-client": ["../../packages/sync-client/src/index.ts"]
+    }
+  },
+  "include": ["src", "test"]
+}

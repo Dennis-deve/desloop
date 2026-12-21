@@ -1,0 +1,30 @@
+{
+  "name": "@desloop/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "desloop Academy web app (Next.js, installable and offline-capable)",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "predev": "node scripts/copy-pyodide.mjs",
+    "prebuild": "node scripts/copy-pyodide.mjs"
+  },
+  "dependencies": {
+    "@desloop/sync-client": "*",
+    "@fontsource-variable/nunito": "^5.3.1",
+    "next": "^15.5.31",
+    "pyodide": "^0.27.7",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "postcss": "^8.5.35",
+    "typescript": "^5.6.0"
+  }
+}

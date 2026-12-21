@@ -1,0 +1,57 @@
+# Optional servers for the features that need their own machine: the Java/C++ code runner (Judge0) and voice (Whisper and Coqui).
+# Run on a separate server from the main app (the code runner needs a Linux host with cgroup v1 and should be isolated):
+#   docker compose -f docker-compose.services.yml up -d
+# Then set in .env:  JUDGE0_URL=http://<this-server>:2358   WHISPER_URL=http://<this-server>:8001   COQUI_URL=http://<this-server>:5002
+# Keep these ports closed to the internet (firewall them to the app server only). Not tested in the build sandbox (no Docker there), so try on staging first.
+# Then open Staff -> Connections in the app and press "Test" on each.
+services:
+  judge0-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_USER: judge0, POSTGRES_PASSWORD: "${JUDGE0_DB_PASSWORD:?set JUDGE0_DB_PASSWORD}", POSTGRES_DB: judge0 }
+    volumes: [judge0db:/var/lib/postgresql/data]
+  judge0-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+  judge0:
+    image: judge0/judge0:1.13.1
+    restart: unless-stopped
+    privileged: true   # Judge0 needs this to sandbox programs
+    depends_on: [judge0-db, judge0-redis]
+    ports: ["2358:2358"]
+    environment:
+      POSTGRES_HOST: judge0-db
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: "${JUDGE0_DB_PASSWORD}"
+      POSTGRES_DB: judge0
+      REDIS_HOST: judge0-redis
+      AUTHN_HEADER: X-Auth-Token
+      AUTHN_TOKEN: "${JUDGE0_KEY:?set JUDGE0_KEY}"
+      ENABLE_NETWORK: "false"
+      MAX_CPU_TIME_LIMIT: "5"
+      MAX_WALL_TIME_LIMIT: "10"
+      MAX_MEMORY_LIMIT: "256000"
+  judge0-worker:
+    image: judge0/judge0:1.13.1
+    restart: unless-stopped
+    privileged: true
+    command: ["./scripts/workers"]
+    depends_on: [judge0-db, judge0-redis]
+    environment:
+      POSTGRES_HOST: judge0-db
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: "${JUDGE0_DB_PASSWORD}"
+      POSTGRES_DB: judge0
+      REDIS_HOST: judge0-redis
+      ENABLE_NETWORK: "false"
+  whisper:
+    image: fedirz/faster-whisper-server:latest-cpu
+    restart: unless-stopped
+    ports: ["8001:8000"]
+    volumes: [whispercache:/root/.cache/huggingface]
+  coqui:
+    image: ghcr.io/coqui-ai/tts-cpu
+    restart: unless-stopped
+    entrypoint: ["python3", "TTS/server/server.py", "--model_name", "tts_models/en/vctk/vits"]
+    ports: ["5002:5002"]
+volumes: { judge0db: {}, whispercache: {} }

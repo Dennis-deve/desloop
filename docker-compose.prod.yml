@@ -1,0 +1,111 @@
+# One-server production setup. Copy .env.example to .env, fill in the values, then:
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Starts 3 API copies, 2 web copies, 2 AI copies and a load balancer. Not tested in the build sandbox (Docker was unavailable there), so test on a staging server first.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: desloop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: desloop
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U desloop"]
+      interval: 5s
+      retries: 10
+  # Three API copies and two web copies behind Caddy. Any one can fail or restart without users noticing.
+  # All state lives in Postgres, so the copies are interchangeable. Add api4, api5 the same way (and list them in deploy/Caddyfile).
+  api1: &api
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    restart: unless-stopped
+    stop_grace_period: 40s  # DRAIN_MS (10s) plus time to finish requests in progress
+    depends_on: { postgres: { condition: service_healthy }, ai: { condition: service_started } }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources: { limits: { memory: 512M } }
+    environment: &api-env
+      DATABASE_URL: postgres://desloop:${POSTGRES_PASSWORD}@postgres:5432/desloop
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      CORS_ORIGINS: https://${APP_DOMAIN:?set APP_DOMAIN in .env}
+      AUTO_MIGRATE: "true"  # safe with many copies: migrations take a database lock
+      PORT: "3001"
+      TRUST_PROXY: "1"
+      DB_POOL_SIZE: "10"
+      SHED_MAX_INFLIGHT: "200"
+      DRAIN_MS: "10000"
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      BILLING_CALLBACK_URL: https://${APP_DOMAIN}/billing/return
+      BILLING_PLANS: ${BILLING_PLANS:-}
+      AI_SERVICE_URL: http://ai:8000
+      AI_SERVICE_KEY: ${AI_SERVICE_KEY:?set AI_SERVICE_KEY in .env}
+  api2:
+    <<: *api
+    depends_on: { postgres: { condition: service_healthy }, ai: { condition: service_started }, api1: { condition: service_healthy } }
+  api3:
+    <<: *api
+    depends_on: { postgres: { condition: service_healthy }, ai: { condition: service_started }, api1: { condition: service_healthy } }
+  web1: &web
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args: { NEXT_PUBLIC_API_URL: "https://${API_DOMAIN:?set API_DOMAIN in .env}" }
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 3
+      start_period: 15s
+  web2:
+    <<: *web
+  ai:
+    build: { context: ., dockerfile: services/ai/Dockerfile }
+    restart: unless-stopped
+    deploy: { replicas: 2 }
+    environment:
+      AI_SERVICE_KEY: ${AI_SERVICE_KEY:?set AI_SERVICE_KEY in .env}
+      AI_PRIMARY_BASE_URL: ${AI_PRIMARY_BASE_URL:-}
+      AI_PRIMARY_MODEL: ${AI_PRIMARY_MODEL:-}
+      AI_PRIMARY_API_KEY: ${AI_PRIMARY_API_KEY:-}
+      AI_SECONDARY_BASE_URL: ${AI_SECONDARY_BASE_URL:-}
+      AI_SECONDARY_MODEL: ${AI_SECONDARY_MODEL:-}
+      AI_SECONDARY_API_KEY: ${AI_SECONDARY_API_KEY:-}
+      AI_LOCAL_BASE_URL: ${AI_LOCAL_BASE_URL:-}
+      AI_LOCAL_MODEL: ${AI_LOCAL_MODEL:-}
+      AI_DAILY_CAP: ${AI_DAILY_CAP:-60}
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [web1, web2, api1]
+  # Nightly database backup, kept for 7 days, 4 weeks and 6 months. Copy /backups off the server too (see DEPLOY.md).
+  pg-backup:
+    image: prodrigestivill/postgres-backup-local:16
+    restart: unless-stopped
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: desloop
+      POSTGRES_USER: desloop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      SCHEDULE: "@daily"
+      BACKUP_KEEP_DAYS: "7"
+      BACKUP_KEEP_WEEKS: "4"
+      BACKUP_KEEP_MONTHS: "6"
+    volumes: [pgbackups:/backups]
+volumes:
+  pgbackups:
+  pgdata:
+  caddy_data:

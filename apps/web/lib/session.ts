@@ -1,0 +1,137 @@
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+
+export type Role = 'student' | 'parent' | 'teacher' | 'school_admin' | 'platform_admin';
+
+interface Tokens {
+  accessToken: string;
+  refreshToken: string;
+  role?: Role;
+  displayName?: string;
+}
+
+const KEY = 'desloop.session';
+
+// Known trade-off: tokens live in localStorage because offline use needs them without a server round trip.
+// This is exposed to XSS, so keep the CSP strict and avoid dangerouslySetInnerHTML.
+export function loadTokens(): Tokens | null {
+  try {
+    const raw = localStorage.getItem(KEY);
+    return raw ? (JSON.parse(raw) as Tokens) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveTokens(t: Tokens | null) {
+  try {
+    if (t) localStorage.setItem(KEY, JSON.stringify(t));
+    else localStorage.removeItem(KEY);
+  } catch {
+    /* storage unavailable: the learner will sign in again next time */
+  }
+}
+
+function expiresSoon(jwt: string, marginSeconds = 30): boolean {
+  try {
+    const payload = JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof payload.exp !== 'number' || payload.exp * 1000 - Date.now() < marginSeconds * 1000;
+  } catch {
+    return true;
+  }
+}
+
+let refreshing: Promise<Tokens | null> | null = null;
+
+async function refresh(current: Tokens): Promise<Tokens | null> {
+  // One refresh at a time: refresh tokens are single use, so a second parallel call would look like a replay.
+  refreshing ??= (async () => {
+    try {
+      const res = await fetch(`${API_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refreshToken: current.refreshToken }),
+      });
+      if (res.status === 401) {
+        saveTokens(null);
+        return null;
+      }
+      if (!res.ok) throw new Error('refresh failed');
+      const body = (await res.json()) as Tokens;
+      const next = { accessToken: body.accessToken, refreshToken: body.refreshToken, role: current.role, displayName: current.displayName };
+      saveTokens(next);
+      return next;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+/** Returns a usable access token, refreshing it first when needed. Empty string means "signed out". */
+export async function getAccessToken(): Promise<string> {
+  const tokens = loadTokens();
+  if (!tokens) return '';
+  if (!expiresSoon(tokens.accessToken)) return tokens.accessToken;
+  try {
+    return (await refresh(tokens))?.accessToken ?? '';
+  } catch {
+    // Offline: hand back the old token. The request will fail as a network error and stay queued.
+    return tokens.accessToken;
+  }
+}
+
+export type LoginResult = { ok: true } | { ok: false; message: string; mfaToken?: string };
+
+export async function login(identifier: string, password: string): Promise<LoginResult> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ identifier, password }),
+    });
+  } catch {
+    return { ok: false, message: 'You are offline. Connect once to sign in.' };
+  }
+  if (!res.ok) return { ok: false, message: res.status === 429 ? 'Too many tries. Wait a few minutes.' : 'Wrong username or password.' };
+  const body = (await res.json()) as Tokens & { user: { role: Role; displayName: string }; mfaRequired?: boolean; mfaToken?: string };
+  // Two-step sign-in: the password was right, now ask for the code from the authenticator app.
+  if (body.mfaRequired && body.mfaToken) return { ok: false, message: 'Enter the 6-digit code from your authenticator app.', mfaToken: body.mfaToken };
+  saveTokens({ accessToken: body.accessToken, refreshToken: body.refreshToken, role: body.user.role, displayName: body.user.displayName });
+  return { ok: true };
+}
+
+export async function completeMfa(mfaToken: string, code: string): Promise<LoginResult> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/auth/mfa`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mfaToken, code }) });
+  } catch {
+    return { ok: false, message: 'You are offline. Connect once to sign in.' };
+  }
+  if (!res.ok) return { ok: false, message: res.status === 429 ? 'Too many tries. Wait a few minutes.' : 'That code is not right. Try the newest one, or a recovery code.' };
+  const body = (await res.json()) as Tokens & { user: { role: Role; displayName: string } };
+  saveTokens({ accessToken: body.accessToken, refreshToken: body.refreshToken, role: body.user.role, displayName: body.user.displayName });
+  return { ok: true };
+}
+
+export function logout() {
+  saveTokens(null);
+}
+
+export async function register(email: string, password: string, displayName: string, role: 'parent' | 'teacher' | 'school_admin' | 'adult_learner', referralCode?: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password, displayName, role, ...(role === 'adult_learner' ? { confirmAdult: true } : {}), ...(referralCode ? { referralCode } : {}) }),
+    });
+  } catch {
+    return { ok: false, message: 'You are offline. Connect to create an account.' };
+  }
+  if (res.status === 429) return { ok: false, message: 'Too many tries. Wait a few minutes.' };
+  if (!res.ok) return { ok: false, message: 'Could not create that account. Check the details, or try signing in instead.' };
+  const body = (await res.json()) as Tokens & { user: { role: Role; displayName: string } };
+  saveTokens({ accessToken: body.accessToken, refreshToken: body.refreshToken, role: body.user.role, displayName: body.user.displayName });
+  return { ok: true };
+}
