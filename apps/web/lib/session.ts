@@ -9,7 +9,8 @@ interface Tokens {
   displayName?: string;
 }
 
-const KEY = 'desloop.session';
+export const SESSION_STORAGE_KEY = 'desloop.session';
+const KEY = SESSION_STORAGE_KEY;
 // Detect sign-out/sign-in even if a session is replaced with identical tokens in this tab.
 let sessionRevision = 0;
 

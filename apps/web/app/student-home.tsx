@@ -6,7 +6,8 @@ import type { ConflictNotice, RejectedChange, SyncClient } from '@desloop/sync-c
 import { describeConflict, describeSync } from '../lib/sync-status';
 import { getSyncClient } from '../lib/sync';
 import { downloadAll, getCatalog, type CatalogEntry } from '../lib/content';
-import { logout } from '../lib/session';
+import { loadTokens, logout, SESSION_STORAGE_KEY } from '../lib/session';
+import { cachedAccountAge, refreshAccountAge } from '../lib/account-age';
 import { api } from '../lib/api';
 import { LessonPlayer } from './lesson-player';
 import { CodingLab } from './coding-lab';
@@ -61,8 +62,27 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
   const open = view === 'lesson' ? (slug[1] ?? null) : null;
   const go = (v: string) => router.push(`/learn/${v}`);
   const exit = () => router.push('/learn');
-  const [ageBand, setAgeBand] = useState<string | null>(() => { try { return localStorage.getItem('desloop.ageBand'); } catch { return null; } });
-  useEffect(() => { api<{ ageBand?: string | null }>('GET', '/auth/me').then((m) => { setAgeBand(m.ageBand ?? null); try { localStorage.setItem('desloop.ageBand', m.ageBand ?? ''); } catch { /* ignore */ } }).catch(() => {}); }, []);
+  const [ageBand, setAgeBand] = useState<Band | null>(null);
+  useEffect(() => {
+    let live = true;
+    let generation = 0;
+    let storage: Storage | null = null;
+    try { storage = window.localStorage; } catch { /* unavailable storage falls back to youngest */ }
+    const currentToken = () => loadTokens()?.accessToken ?? '';
+    const update = () => {
+      const ticket = ++generation;
+      const token = currentToken();
+      setAgeBand(cachedAccountAge(token, storage));
+      void refreshAccountAge(token, currentToken, () => api('GET', '/auth/me'),
+        () => live && generation === ticket, storage, setAgeBand);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SESSION_STORAGE_KEY || event.key === null) update();
+    };
+    update();
+    window.addEventListener('storage', onStorage);
+    return () => { live = false; window.removeEventListener('storage', onStorage); };
+  }, []);
   const adult = ageBand === 'adult';
   useEffect(() => { document.body.classList.toggle('adult', adult); return () => document.body.classList.remove('adult'); }, [adult]);
   const [pyReady, setPyReady] = useState(false);
@@ -148,7 +168,7 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
   const extraLab = EXTRA_LABS.find((l) => l.key === view && on(l.key) && allowed(l.min, ageBand));
   if (extraLab) return <>{extraLab.render({ client: client ?? null, band, onExit: exit })}</>;
   if (view === 'creator' && client && on('creator-studio')) return <CreatorStudio client={client} onExit={exit} adult={adult} />;
-  if (view === 'careers' && client && on('careers')) return <Careers client={client} onExit={exit} adult={adult} />;
+  if (view === 'careers' && client && on('careers') && allowed('13-17', ageBand)) return <Careers client={client} onExit={exit} adult={adult} />;
   if (view === 'design' && client && on('design-studio')) return <DesignStudio client={client} onExit={exit} />;
   if (view === 'network' && on('network-sim')) return <NetworkLab onExit={exit} />;
   if (view === 'ml' && on('ml-lab')) return <MlLab onExit={exit} />;
@@ -222,7 +242,7 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
         {on('robotics') && <button onClick={() => go('robotics')} data-testid="open-robotics">🤖 Robotics lab</button>}
         {EXTRA_LABS.filter((l) => on(l.key) && allowed(l.min, ageBand)).map((l) => <button key={l.key} onClick={() => go(l.key)} data-testid={`open-${l.key}`} disabled={!client && ['mobile-studio', 'startup-studio', 'product-studio'].includes(l.key)}>{l.emoji} {l.name}</button>)}
         {on('creator-studio') && <button onClick={() => go('creator')} data-testid="open-creator" disabled={!client}>✍️ Creator studio</button>}
-        {on('careers') && (ageBand === '13-17' || adult) && <button onClick={() => go('careers')} data-testid="open-careers" disabled={!client}>💼 Careers</button>}
+        {on('careers') && allowed('13-17', ageBand) && <button onClick={() => go('careers')} data-testid="open-careers" disabled={!client}>💼 Careers</button>}
         {on('design-studio') && <button onClick={() => go('design')} data-testid="open-design" disabled={!client}>🎨 Design studio</button>}
         {on('network-sim') && <button onClick={() => go('network')} data-testid="open-network">🌐 Network lab</button>}
         {on('ml-lab') && <button onClick={() => go('ml')} data-testid="open-ml">🧠 ML lab</button>}
