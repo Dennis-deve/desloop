@@ -139,21 +139,15 @@ export class Syncer {
   }
 
   private async reconcileLocal(change: OutboxChange, result: ChangeResult): Promise<void> {
-    const local = await this.store.getRecord(change.entity, change.id);
-
     // The server already had a row for this lesson under another id (another device made it first).
     // Drop our copy; the pull below brings the canonical one.
-    if (local && result.id && result.id !== change.id) {
+    if (result.id && result.id !== change.id) {
       await this.store.deleteRecord(change.entity, change.id);
       return;
     }
 
-    if (local && result.status !== 'conflict' && result.serverVersion !== undefined) {
-      await this.store.putRecord({
-        ...local,
-        serverVersion: result.serverVersion,
-        version: result.version ?? local.version,
-      });
+    if (result.status !== 'conflict' && result.serverVersion !== undefined) {
+      await this.store.updateRecordVersion(change.entity, change.id, result.serverVersion, result.version);
     }
   }
 
@@ -170,7 +164,6 @@ export class Syncer {
   }
 
   private async applyServerChange(change: ServerChange): Promise<void> {
-    const local = await this.store.getRecord(change.entity, change.id);
     const record: LocalRecord = {
       entity: change.entity,
       id: change.id,
@@ -180,12 +173,11 @@ export class Syncer {
       version: typeof change.data.version === 'number' ? change.data.version : 0,
     };
 
-    // A progress update still waiting in the outbox may be ahead of the server. Never show less.
-    if (change.entity === 'lesson_progress' && local && !local.deleted) {
-      record.data.furthestStep = Math.max(local.data.furthestStep ?? 0, record.data.furthestStep ?? 0);
-      record.data.completed = Boolean(local.data.completed) || Boolean(record.data.completed);
+    if (change.entity === 'lesson_progress') {
+      // Read and merge in the same transaction as the write, so a newer local save cannot be overwritten.
+      await this.store.applyPulledProgress(record);
+    } else {
+      await this.store.putRecord(record);
     }
-
-    await this.store.putRecord(record);
   }
 }

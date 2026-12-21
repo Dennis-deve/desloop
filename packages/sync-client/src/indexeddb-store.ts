@@ -1,6 +1,7 @@
 import { EntityType, LocalRecord, OutboxChange, ProgressMutation, ProjectMutation, SyncStore } from './types';
 import { planProjectMutation } from './project-mutation';
 import { planProgressMutation } from './progress-mutation';
+import { mergePulledProgress, mergeRecordVersion } from './record-reconcile';
 
 const DB_VERSION = 1;
 
@@ -97,6 +98,35 @@ export class IndexedDbStore implements SyncStore {
         }
       };
     });
+  }
+
+  /** Read and modify a record inside one transaction so local edits cannot interleave. */
+  private async updateRecord(entity: EntityType, id: string, update: (local: LocalRecord | undefined) => LocalRecord | undefined): Promise<void> {
+    const tx = await this.tx(['records'], 'readwrite');
+    const records = tx.objectStore('records');
+    return new Promise<void>((resolve, reject) => {
+      let failure: unknown;
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(failure ?? tx.error ?? new Error('Record update aborted'));
+      const request = records.get([entity, id]) as IDBRequest<LocalRecord | undefined>;
+      request.onsuccess = () => {
+        try {
+          const record = update(request.result);
+          if (record) records.put(record);
+        } catch (err) {
+          failure = err;
+          tx.abort();
+        }
+      };
+    });
+  }
+
+  async applyPulledProgress(record: LocalRecord): Promise<void> {
+    await this.updateRecord(record.entity, record.id, (local) => mergePulledProgress(local, record));
+  }
+
+  async updateRecordVersion(entity: EntityType, id: string, serverVersion: number, version?: number): Promise<void> {
+    await this.updateRecord(entity, id, (local) => local && mergeRecordVersion(local, serverVersion, version));
   }
 
   async mutateProject(mutation: ProjectMutation): Promise<void> {

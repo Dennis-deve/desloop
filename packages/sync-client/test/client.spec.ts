@@ -420,6 +420,40 @@ describe('reconciling with the server', () => {
     expect(await client.getProgress('js-1')).toMatchObject({ furthestStep: 9 });
   });
 
+  it('preserves a newer local save made as a pulled update is applied', async () => {
+    const store = new MemoryStore();
+    const { client, transport } = await setup(store);
+    await client.recordProgress('js-1', 1);
+    const id = (await store.outbox(1))[0].id;
+    transport.pullPages = [{
+      changes: [serverChange({ entity: 'lesson_progress', id, serverVersion: 105, data: { lessonId: 'js-1', furthestStep: 2, completed: false, version: 2 } })],
+      nextSince: 105, hasMore: false,
+    }];
+    const apply = store.applyPulledProgress.bind(store);
+    jest.spyOn(store, 'applyPulledProgress').mockImplementationOnce(async (remote) => {
+      await client.recordProgress('js-1', 9, true);
+      await apply(remote);
+    });
+    await client.sync();
+    expect(await client.getProgress('js-1')).toEqual({ lessonId: 'js-1', furthestStep: 9, completed: true });
+    expect(await client.pendingCount()).toBe(1);
+  });
+
+  it('does not overwrite a newer edit while applying a push acknowledgement', async () => {
+    const store = new MemoryStore();
+    const { client, transport } = await setup(store);
+    const id = await client.saveProject({ name: 'before', files: { a: 'old' } });
+    const update = store.updateRecordVersion.bind(store);
+    jest.spyOn(store, 'updateRecordVersion').mockImplementationOnce(async (...args) => {
+      await client.saveProject({ id, name: 'after', files: { a: 'new' } });
+      await update(...args);
+    });
+    // Stop before pull so this test isolates push acknowledgement from the still-open pull race.
+    jest.spyOn(transport, 'pull').mockRejectedValueOnce(new Error('offline'));
+    await expect(client.sync()).rejects.toThrow('offline');
+    expect((await client.listProjects())[0].data).toMatchObject({ name: 'after', files: { a: 'new' } });
+  });
+
   it('records the server version after a push so later project edits use the right base', async () => {
     const { client, transport, store } = await setup();
     const id = await client.saveProject({ name: 'Site', files: { a: '1' } });
