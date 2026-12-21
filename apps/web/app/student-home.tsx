@@ -2,8 +2,8 @@
 import { AccountLinks } from './account-links';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import type { RejectedChange, SyncClient } from '@desloop/sync-client';
-import { describeSync } from '../lib/sync-status';
+import type { ConflictNotice, RejectedChange, SyncClient } from '@desloop/sync-client';
+import { describeConflict, describeSync } from '../lib/sync-status';
 import { getSyncClient } from '../lib/sync';
 import { downloadAll, getCatalog, type CatalogEntry } from '../lib/content';
 import { logout } from '../lib/session';
@@ -37,7 +37,7 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
   const [online, setOnline] = useState(true);
   const [pending, setPending] = useState(0);
   const [status, setStatus] = useState('');
-  const [syncNotices, setSyncNotices] = useState<string[]>([]);
+  const [conflicts, setConflicts] = useState<ConflictNotice[]>([]);
   const [rejected, setRejected] = useState<RejectedChange[]>([]);
   const [progress, setProgress] = useState<Record<string, Progress>>({});
   const [client, setClient] = useState<SyncClient | null>(null);
@@ -78,6 +78,7 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
     const count = await c.pendingCount();
     setPending(count);
     setRejected(await c.rejectedChanges());
+    setConflicts(await c.conflictNotices());
     return count;
   }, []);
 
@@ -88,10 +89,6 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
         const count = await refresh(c);
         const message = describeSync(r, count);
         setStatus(message.status);
-        if (message.notices.length) {
-          // Keep notices visible across subsequent syncs in this view until the learner dismisses them.
-          setSyncNotices((current) => [...new Set([...current, ...message.notices])]);
-        }
       } catch {
         // Do not clear a session here: it may have been replaced by another tab while
         // this sync was waiting, and storage or server errors are not proof of logout.
@@ -190,9 +187,17 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
         {status ? ` · ${status}` : ''}
       </p>
       {online && client && <button className="ghost small" onClick={() => { void syncNow(client); }}>Sync now</button>}
-      {syncNotices.length > 0 && <div className="msg info" role="alert">
-        {syncNotices.map((notice) => <p key={notice}>{notice}</p>)}
-        <button className="ghost small" onClick={() => setSyncNotices([])}>Dismiss notices</button>
+      {conflicts.length > 0 && <div className="msg info" role="alert">
+        <p>Project sync conflicts need review. Mark each one reviewed only after checking your work.</p>
+        <ul>{conflicts.map((notice) => <li key={notice.changeId}>
+          <p>{describeConflict(notice)}</p>
+          <p>Project ID: {notice.id}{notice.conflictId ? ` · Copy ID: ${notice.conflictId}` : ''} · {notice.at}</p>
+          <button className="ghost small" onClick={async () => {
+            if (!client) return;
+            try { await client.dismissConflictNotices([notice.changeId]); await refresh(client); }
+            catch { setStatus('Could not update the notice. Try again.'); }
+          }}>Mark reviewed</button>
+        </li>)}</ul>
       </div>}
       {rejected.length > 0 && <details className="msg info">
         <summary>Previous rejected sync changes ({rejected.length})</summary>

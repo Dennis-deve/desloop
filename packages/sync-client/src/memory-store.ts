@@ -1,4 +1,5 @@
-import { EntityType, LocalRecord, OutboxChange, ProgressMutation, ProjectMutation, SyncStore } from './types';
+import { ConflictNotice, EntityType, LocalRecord, OutboxChange, ProgressMutation, ProjectMutation, SyncStore } from './types';
+import { addNotice, CONFLICT_NOTICES_KEY, dismissNotices } from './conflict-notices';
 import { planProjectMutation } from './project-mutation';
 import { planProgressMutation } from './progress-mutation';
 import { mergePulledProgress, mergeRecordVersion } from './record-reconcile';
@@ -98,6 +99,17 @@ export class MemoryStore implements SyncStore {
 
   async outboxSize() {
     return this.queue.length;
+  }
+
+  async addConflictNotice(notice: ConflictNotice): Promise<void> {
+    const saved = structuredClone(notice);
+    const existing = this.meta.get(CONFLICT_NOTICES_KEY) as ConflictNotice[] | undefined;
+    this.meta.set(CONFLICT_NOTICES_KEY, structuredClone(addNotice(existing, saved)));
+  }
+
+  async dismissConflictNotices(changeIds: string[]): Promise<void> {
+    const existing = this.meta.get(CONFLICT_NOTICES_KEY) as ConflictNotice[] | undefined;
+    this.meta.set(CONFLICT_NOTICES_KEY, dismissNotices(existing, changeIds));
   }
 
   async getMeta<T>(key: string) {

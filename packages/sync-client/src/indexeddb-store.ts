@@ -1,4 +1,5 @@
-import { EntityType, LocalRecord, OutboxChange, ProgressMutation, ProjectMutation, SyncStore } from './types';
+import { ConflictNotice, EntityType, LocalRecord, OutboxChange, ProgressMutation, ProjectMutation, SyncStore } from './types';
+import { addNotice, CONFLICT_NOTICES_KEY, dismissNotices } from './conflict-notices';
 import { planProjectMutation } from './project-mutation';
 import { planProgressMutation } from './progress-mutation';
 import { mergePulledProgress, mergeRecordVersion } from './record-reconcile';
@@ -236,6 +237,33 @@ export class IndexedDbStore implements SyncStore {
   async outboxSize(): Promise<number> {
     const tx = await this.tx(['outbox'], 'readonly');
     return this.wrap(tx.objectStore('outbox').count());
+  }
+
+  private async updateConflictNotices(update: (existing: ConflictNotice[] | undefined) => ConflictNotice[]): Promise<void> {
+    const tx = await this.tx(['meta'], 'readwrite');
+    const meta = tx.objectStore('meta');
+    return new Promise<void>((resolve, reject) => {
+      let failure: unknown;
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(failure ?? tx.error ?? new Error('Conflict notice update aborted'));
+      const request = meta.get(CONFLICT_NOTICES_KEY) as IDBRequest<{ key: string; value: ConflictNotice[] } | undefined>;
+      request.onsuccess = () => {
+        try {
+          meta.put({ key: CONFLICT_NOTICES_KEY, value: update(request.result?.value) });
+        } catch (err) {
+          failure = err;
+          tx.abort();
+        }
+      };
+    });
+  }
+
+  async addConflictNotice(notice: ConflictNotice): Promise<void> {
+    await this.updateConflictNotices((existing) => addNotice(existing, notice));
+  }
+
+  async dismissConflictNotices(changeIds: string[]): Promise<void> {
+    await this.updateConflictNotices((existing) => dismissNotices(existing, changeIds));
   }
 
   async getMeta<T>(key: string): Promise<T | undefined> {

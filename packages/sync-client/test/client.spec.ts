@@ -130,6 +130,55 @@ describe('project edits', () => {
     expect(queued).toMatchObject({ op: 'delete', id, baseVersion: 1 });
   });
 
+  it('keeps a conflict notice when the pull fails after a successful push', async () => {
+    const store = new MemoryStore();
+    const { client, transport } = await setup(store);
+    const id = await client.saveProject({ name: 'Site', files: { a: 'local' } });
+    const changeId = (await store.outbox(1))[0].changeId;
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'conflict', id: c.id, conflictId: 'copy-1', version: 2, serverVersion: 50 }));
+    jest.spyOn(transport, 'pull').mockRejectedValueOnce(new Error('connection lost'));
+    await expect(client.sync()).rejects.toThrow('connection lost');
+    expect(await client.pendingCount()).toBe(0);
+    expect(await client.conflictNotices()).toEqual([expect.objectContaining({ changeId, id, conflictId: 'copy-1' })]);
+    await client.dismissConflictNotices([changeId]);
+    expect(await client.conflictNotices()).toEqual([]);
+  });
+
+  it('keeps a notice from a duplicate response after the first conflict response is lost', async () => {
+    const store = new MemoryStore();
+    const { client, transport } = await setup(store);
+    const id = await client.saveProject({ name: 'Site', files: { a: 'local' } });
+    const push = transport.push.bind(transport);
+    let attempts = 0;
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'duplicate', id: c.id, conflictId: 'copy-1', version: 2, serverVersion: 50 }));
+    transport.push = async (deviceId, changes) => {
+      attempts++;
+      if (attempts === 1) throw new Error('response lost');
+      return push(deviceId, changes);
+    };
+    await expect(client.sync()).rejects.toThrow('response lost');
+    const report = await client.sync();
+    expect(report.conflicts).toEqual([expect.objectContaining({ id, conflictId: 'copy-1' })]);
+    expect(await client.conflictNotices()).toEqual([expect.objectContaining({ id, conflictId: 'copy-1' })]);
+    expect((await store.getRecord('project', id))?.serverVersion).toBeNull();
+  });
+
+  it('leaves a change queued when storing the conflict notice fails, then recognizes a duplicate delete conflict', async () => {
+    const store = new MemoryStore();
+    const { client, transport } = await setup(store);
+    await store.putRecord({ entity: 'project', id: 'p1', data: { name: 'Site', files: {} }, deleted: false, version: 1, serverVersion: 1 });
+    await client.deleteProject('p1');
+    const write = store.addConflictNotice.bind(store);
+    jest.spyOn(store, 'addConflictNotice').mockRejectedValueOnce(new Error('storage full')).mockImplementation(write);
+    let attempts = 0;
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: ++attempts === 1 ? 'conflict' : 'duplicate', id: c.id, reason: 'edited_since', version: 2, serverVersion: 10 }));
+    await expect(client.sync()).rejects.toThrow('storage full');
+    expect(await client.pendingCount()).toBe(1);
+    await client.sync();
+    expect(await client.pendingCount()).toBe(0);
+    expect(await client.conflictNotices()).toEqual([expect.objectContaining({ id: 'p1', reason: 'edited_since' })]);
+  });
+
   it('shows the server’s version of a conflicted project and its conflict copy after syncing', async () => {
     const { client, transport } = await setup();
     const id = await client.saveProject({ name: 'Site', files: { a: 'phone edit' } });

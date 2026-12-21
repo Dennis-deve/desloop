@@ -241,6 +241,15 @@ describe.each(factories)('%s', (_name, make) => {
     expect(await store.outboxSize()).toBe(2);
   });
 
+  it('records conflict notices idempotently and dismisses only selected notices', async () => {
+    const a = { changeId: 'c1', entity: 'project' as const, id: 'p1', conflictId: 'copy', at: '2026-12-10T08:00:00.000Z' };
+    const b = { changeId: 'c2', entity: 'project' as const, id: 'p2', reason: 'edited_since', at: '2026-12-10T08:00:00.000Z' };
+    await Promise.all([store.addConflictNotice(a), store.addConflictNotice(b), store.addConflictNotice(a)]);
+    expect(await store.getMeta('conflict-notices')).toEqual([a, b]);
+    await store.dismissConflictNotices(['c1', 'missing']);
+    expect(await store.getMeta('conflict-notices')).toEqual([b]);
+  });
+
   it('reads back meta values and returns undefined for missing keys', async () => {
     expect(await store.getMeta('cursor')).toBeUndefined();
     await store.setMeta('cursor', 42);
@@ -251,6 +260,22 @@ describe.each(factories)('%s', (_name, make) => {
 });
 
 describe('IndexedDbStore persistence', () => {
+  it('persists conflict notices across connections and reopening', async () => {
+    const factory = new IDBFactory();
+    const first = new IndexedDbStore('conflicts', factory);
+    const second = new IndexedDbStore('conflicts', factory);
+    const a = { changeId: 'c1', entity: 'project' as const, id: 'p1', conflictId: 'copy', at: '2026-12-10T08:00:00.000Z' };
+    const b = { changeId: 'c2', entity: 'project' as const, id: 'p2', reason: 'edited_since', at: '2026-12-10T08:00:00.000Z' };
+    await Promise.all([first.addConflictNotice(a), second.addConflictNotice(b)]);
+    await first.close();
+    await second.close();
+    const reopened = new IndexedDbStore('conflicts', factory);
+    expect(await reopened.getMeta('conflict-notices')).toEqual([a, b]);
+    await reopened.dismissConflictNotices(['c1']);
+    expect(await reopened.getMeta('conflict-notices')).toEqual([b]);
+    await reopened.close();
+  });
+
   it('serializes progress across separate connections to the same database', async () => {
     const factory = new IDBFactory();
     const first = new IndexedDbStore('shared-progress', factory);

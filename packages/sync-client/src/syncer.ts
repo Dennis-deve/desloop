@@ -1,5 +1,6 @@
 import {
   ChangeResult,
+  ConflictNotice,
   LocalRecord,
   OutboxChange,
   RejectedChange,
@@ -7,6 +8,7 @@ import {
   SyncStore,
   Transport,
 } from './types';
+import { CONFLICT_NOTICES_KEY } from './conflict-notices';
 
 export interface SyncReport {
   pushed: { applied: number; merged: number; duplicate: number; conflict: number; rejected: number };
@@ -112,6 +114,14 @@ export class Syncer {
     return (await this.store.getMeta<RejectedChange[]>(REJECTED_KEY)) ?? [];
   }
 
+  async conflictNotices(): Promise<ConflictNotice[]> {
+    return (await this.store.getMeta<ConflictNotice[]>(CONFLICT_NOTICES_KEY)) ?? [];
+  }
+
+  async dismissConflictNotices(changeIds: string[]): Promise<void> {
+    await this.store.dismissConflictNotices(changeIds);
+  }
+
   private fitToBytes(batch: OutboxChange[]): OutboxChange[] {
     const out: OutboxChange[] = [];
     let bytes = 0;
@@ -138,17 +148,24 @@ export class Syncer {
         await this.rememberRejected(change, result);
         continue;
       }
-      if (result.status === 'conflict') {
+      // A retry is labelled duplicate by the API but retains the original conflict details.
+      const conflicted = result.status === 'conflict' || (result.status === 'duplicate' &&
+        (Boolean(result.conflictId) || result.reason === 'edited_since'));
+      if (conflicted) {
+        await this.store.addConflictNotice({
+          changeId: change.changeId, entity: change.entity, id: change.id,
+          conflictId: result.conflictId, reason: result.reason, at: this.now(),
+        });
         report.conflicts.push({ entity: change.entity, id: change.id, conflictId: result.conflictId, reason: result.reason });
       }
-      await this.reconcileLocal(change, result);
+      await this.reconcileLocal(change, result, conflicted);
     }
 
     await this.store.removeFromOutbox(done);
     return done.length;
   }
 
-  private async reconcileLocal(change: OutboxChange, result: ChangeResult): Promise<void> {
+  private async reconcileLocal(change: OutboxChange, result: ChangeResult, conflicted: boolean): Promise<void> {
     // The server already had a row for this lesson under another id (another device made it first).
     // Drop our copy; the pull below brings the canonical one.
     if (result.id && result.id !== change.id) {
@@ -156,7 +173,7 @@ export class Syncer {
       return;
     }
 
-    if (result.status !== 'conflict' && result.serverVersion !== undefined) {
+    if (!conflicted && result.serverVersion !== undefined) {
       await this.store.updateRecordVersion(change.entity, change.id, result.serverVersion, result.version);
     }
   }
