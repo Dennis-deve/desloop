@@ -187,6 +187,55 @@ describe('syncing', () => {
     expect(await client.pendingCount()).toBe(0);
   });
 
+  it('serializes two clients that share a store and a cross-client lock', async () => {
+    const store = new MemoryStore();
+    let tail: Promise<unknown> = Promise.resolve();
+    const withSyncLock = <T>(work: () => Promise<T>): Promise<T> => {
+      const next = tail.then(work);
+      tail = next.then(() => undefined, () => undefined);
+      return next;
+    };
+    const t1 = new FakeTransport();
+    const t2 = new FakeTransport();
+    const first = await SyncClient.create({ store, transport: t1, uuid: sequentialUuid, withSyncLock });
+    const second = await SyncClient.create({ store, transport: t2, uuid: sequentialUuid, withSyncLock });
+    await first.recordProgress('html-1', 3);
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const push = t1.push.bind(t1);
+    t1.push = async (deviceId, changes) => { started(); await gate; return push(deviceId, changes); };
+    const a = first.sync();
+    await entered;
+    const b = second.sync();
+    release();
+    await Promise.all([a, b]);
+    expect(t1.pushCalls).toHaveLength(1);
+    expect(t2.pushCalls).toHaveLength(0);
+    expect(await first.pendingCount()).toBe(0);
+  });
+
+  it('allows a waiting client to retry after the lock holder fails', async () => {
+    const store = new MemoryStore();
+    let tail: Promise<unknown> = Promise.resolve();
+    const withSyncLock = <T>(work: () => Promise<T>): Promise<T> => {
+      const next = tail.then(work);
+      tail = next.then(() => undefined, () => undefined);
+      return next;
+    };
+    const t1 = new FakeTransport(); t1.online = false;
+    const t2 = new FakeTransport();
+    const first = await SyncClient.create({ store, transport: t1, uuid: sequentialUuid, withSyncLock });
+    const second = await SyncClient.create({ store, transport: t2, uuid: sequentialUuid, withSyncLock });
+    await first.recordProgress('html-1', 3);
+    const [a, b] = await Promise.all([first.trySync(), second.trySync()]);
+    expect(a).toEqual({ ok: false, offline: true });
+    expect(b.ok).toBe(true);
+    expect(t2.pushCalls).toHaveLength(1);
+    expect(await first.pendingCount()).toBe(0);
+  });
+
   it('clears the in-flight sync after failure so a later retry works', async () => {
     const { client, transport } = await setup();
     await client.recordProgress('html-1', 3);
