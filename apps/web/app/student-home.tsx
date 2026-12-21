@@ -227,6 +227,7 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
         </li>)}</ul>
         {rejected.length > 5 && <p>Showing the 5 most recent recorded rejections.</p>}
       </details>}
+      {!mods.known && <p className="msg info" role="status">Connect to check which extra activities are available for this account. You can still try opening your saved lessons.</p>}
       <p className="msg info">Sharing a device? Use a separate browser profile for each account. Signing out does not remove saved work from this device.</p>
       {saved !== null && saved >= catalog.filter((l) => !l.locked).length && <p data-testid="offline-ready" className="msg ok">All lessons are saved for offline use.</p>}
       {pyReady && <p data-testid="python-ready" className="msg ok">Python is saved for offline use.</p>}
