@@ -1,4 +1,5 @@
-import { EntityType, LocalRecord, OutboxChange, SyncStore } from './types';
+import { EntityType, LocalRecord, OutboxChange, ProjectMutation, SyncStore } from './types';
+import { planProjectMutation } from './project-mutation';
 
 const DB_VERSION = 1;
 
@@ -69,6 +70,42 @@ export class IndexedDbStore implements SyncStore {
       throw err;
     }
     await finished;
+  }
+
+  async mutateProject(mutation: ProjectMutation): Promise<void> {
+    const tx = await this.tx(['records', 'outbox'], 'readwrite');
+    const records = tx.objectStore('records');
+    const outbox = tx.objectStore('outbox');
+    return new Promise<void>((resolve, reject) => {
+      let failure: unknown;
+      const abort = (err: unknown) => { failure = err; tx.abort(); };
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(failure ?? tx.error ?? new Error('Project save aborted'));
+
+      const get = records.get(['project', mutation.id]) as IDBRequest<LocalRecord | undefined>;
+      get.onsuccess = () => {
+        try {
+          const plan = planProjectMutation(get.result, mutation);
+          if (!plan) return;
+          if (plan.record) records.put(plan.record);
+          else records.delete(['project', mutation.id]);
+
+          const cursorRequest = outbox.openCursor();
+          cursorRequest.onsuccess = () => {
+            try {
+              const cursor = cursorRequest.result;
+              if (cursor) {
+                const pending = cursor.value as StoredChange;
+                if (pending.entity === 'project' && pending.id === mutation.id) cursor.delete();
+                cursor.continue();
+              } else if (plan.change) {
+                outbox.add({ ...plan.change });
+              }
+            } catch (err) { abort(err); }
+          };
+        } catch (err) { abort(err); }
+      };
+    });
   }
 
   async getRecord(entity: EntityType, id: string): Promise<LocalRecord | undefined> {

@@ -77,6 +77,58 @@ describe.each(factories)('%s', (_name, make) => {
     expect(await store.outboxSize()).toBe(0);
   });
 
+  it('atomically replaces project edits while preserving other queued work', async () => {
+    await store.enqueue(change('other', 'other'));
+    await store.mutateProject({ op: 'upsert', id: 'a', name: 'First', files: { 'index.html': 'one' }, changeId: 'c1', clientUpdatedAt: '2026-12-10T08:00:00.000Z' });
+    await store.mutateProject({ op: 'upsert', id: 'a', name: 'Second', files: { 'index.html': 'two' }, changeId: 'c2', clientUpdatedAt: '2026-12-10T08:01:00.000Z' });
+    expect((await store.getRecord('project', 'a'))?.data).toMatchObject({ name: 'Second', files: { 'index.html': 'two' } });
+    expect((await store.outbox(10)).map((c) => c.changeId)).toEqual(['other', 'c2']);
+  });
+
+  it('serializes concurrent edits without leaving multiple pending versions', async () => {
+    const time = '2026-12-10T08:00:00.000Z';
+    await Promise.all([
+      store.mutateProject({ op: 'upsert', id: 'a', name: 'One', files: { a: 'one' }, changeId: 'first', clientUpdatedAt: time }),
+      store.mutateProject({ op: 'upsert', id: 'a', name: 'Two', files: { a: 'two' }, changeId: 'second', clientUpdatedAt: time }),
+    ]);
+    const pending = (await store.outbox(10)).filter((c) => c.entity === 'project' && c.id === 'a');
+    expect(pending).toHaveLength(1);
+    expect(pending[0].data?.name).toEqual((await store.getRecord('project', 'a'))?.data.name);
+  });
+
+  it('rolls back record and outbox if a project replacement fails', async () => {
+    await store.mutateProject({ op: 'upsert', id: 'a', name: 'First', files: { a: 'one' }, changeId: 'c1', clientUpdatedAt: '2026-12-10T08:00:00.000Z' });
+    await store.enqueue(change('taken', 'other'));
+    const beforeRecord = await store.getRecord('project', 'a');
+    const beforeQueue = await store.outbox(10);
+    await expect(store.mutateProject({ op: 'upsert', id: 'a', name: 'Second', files: { a: 'two' }, changeId: 'taken', clientUpdatedAt: '2026-12-10T08:01:00.000Z' })).rejects.toBeDefined();
+    expect(await store.getRecord('project', 'a')).toEqual(beforeRecord);
+    expect(await store.outbox(10)).toEqual(beforeQueue);
+  });
+
+  it('preserves a synced project and its pending edit if its deletion cannot be queued', async () => {
+    await store.putRecord(record('b', { serverVersion: 9, version: 3 }));
+    await store.enqueue(change('edit-b', 'b'));
+    await store.enqueue(change('taken', 'other'));
+    const beforeRecord = await store.getRecord('project', 'b');
+    const beforeQueue = await store.outbox(10);
+    await expect(store.mutateProject({ op: 'delete', id: 'b', changeId: 'taken', clientUpdatedAt: '2026-12-10T08:02:00.000Z' })).rejects.toBeDefined();
+    expect(await store.getRecord('project', 'b')).toEqual(beforeRecord);
+    expect(await store.outbox(10)).toEqual(beforeQueue);
+  });
+
+  it('atomically removes unsynced projects or queues tombstones for synced projects', async () => {
+    await store.mutateProject({ op: 'upsert', id: 'a', name: 'Scratch', files: {}, changeId: 'c1', clientUpdatedAt: '2026-12-10T08:00:00.000Z' });
+    await store.mutateProject({ op: 'delete', id: 'a', changeId: 'c2', clientUpdatedAt: '2026-12-10T08:01:00.000Z' });
+    expect(await store.getRecord('project', 'a')).toBeUndefined();
+    expect(await store.outboxSize()).toBe(0);
+
+    await store.putRecord(record('b', { serverVersion: 9, version: 3 }));
+    await store.mutateProject({ op: 'delete', id: 'b', changeId: 'c3', clientUpdatedAt: '2026-12-10T08:02:00.000Z' });
+    expect(await store.getRecord('project', 'b')).toMatchObject({ deleted: true, version: 3 });
+    expect(await store.outbox(10)).toMatchObject([{ id: 'b', op: 'delete', baseVersion: 3, changeId: 'c3' }]);
+  });
+
   it('keeps the outbox in the order changes were queued', async () => {
     for (const id of ['c1', 'c2', 'c3', 'c4']) await store.enqueue(change(id));
     expect((await store.outbox(10)).map((c) => c.changeId)).toEqual(['c1', 'c2', 'c3', 'c4']);
