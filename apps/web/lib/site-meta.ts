@@ -8,6 +8,11 @@ export const KEYWORDS = ['learn coding', 'coding for kids', 'tech education Afri
 export const PUBLIC_PAGES: { path: string; freq: 'daily' | 'weekly' | 'monthly' | 'yearly'; priority: number }[] = [
   { path: '/', freq: 'weekly', priority: 1 },
   { path: '/signup', freq: 'monthly', priority: 0.8 },
+  { path: '/guides', freq: 'weekly', priority: 0.7 },
+  { path: '/guides/what-is-html', freq: 'monthly', priority: 0.7 },
+  { path: '/guides/what-is-css', freq: 'monthly', priority: 0.7 },
+  { path: '/guides/what-is-javascript', freq: 'monthly', priority: 0.7 },
+  { path: '/guides/what-is-ai', freq: 'monthly', priority: 0.7 },
   { path: '/events', freq: 'weekly', priority: 0.6 },
   { path: '/safety', freq: 'monthly', priority: 0.6 },
   { path: '/community-rules', freq: 'yearly', priority: 0.3 },

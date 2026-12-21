@@ -119,3 +119,33 @@ export function ConnectionsAdmin() {
     </section>
   );
 }
+
+/** Admin: good answers your team wrote. The AI mentor searches these like lesson text. Never put a learner's words or details here. */
+export function ApprovedAnswersAdmin() {
+  const [rows, setRows] = useState<{ id: string; question: string; answer: string; ageBand: string | null; active: boolean }[]>([]);
+  const [q, setQ] = useState('');
+  const [a, setA] = useState('');
+  const [band, setBand] = useState('');
+  const [error, setError] = useState('');
+  const load = useCallback(() => api('GET', '/mentor/approved').then(setRows).catch((e) => setError(errText(e))), []);
+  useEffect(() => { void load(); }, [load]);
+  return (
+    <section className="card" data-testid="approved-admin">
+      <h2>🧠 Approved AI answers</h2>
+      <p>Write the answer you want the mentor to give to a common question. It is searched along with the lessons. Do not paste anything a child wrote or any personal details.</p>
+      <Msg error={error} />
+      <label>Question <input value={q} onChange={(e) => setQ(e.target.value)} data-testid="qa-question" /></label>
+      <label>Answer <textarea rows={3} value={a} onChange={(e) => setA(e.target.value)} data-testid="qa-answer" /></label>
+      <label>For <select value={band} onChange={(e) => setBand(e.target.value)}><option value="">Everyone</option><option>7-12</option><option>13-17</option><option>adult</option></select></label>
+      <button data-testid="qa-add" onClick={async () => { setError(''); try { await api('POST', '/mentor/approved', { question: q, answer: a, ageBand: band || null }); setQ(''); setA(''); void load(); } catch (e) { setError(errText(e)); } }}>Add</button>
+      {rows.map((r) => (
+        <div key={r.id} className="card" style={{ marginTop: 8 }}>
+          <b>{r.question}</b> <small>{r.ageBand ?? 'everyone'}{r.active ? '' : ' · off'}</small>
+          <p>{r.answer}</p>
+          <button className="ghost small" onClick={async () => { await api('PUT', `/mentor/approved/${r.id}`, { question: r.question, answer: r.answer, ageBand: r.ageBand, active: !r.active }); void load(); }}>{r.active ? 'Turn off' : 'Turn on'}</button>{' '}
+          <button className="ghost small" onClick={async () => { await api('DELETE', `/mentor/approved/${r.id}`); void load(); }}>Delete</button>
+        </div>
+      ))}
+    </section>
+  );
+}

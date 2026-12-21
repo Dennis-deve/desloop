@@ -32,6 +32,7 @@ class Gateway:
     system_prompt: str
     daily_cap: int = 60
     max_tokens: int = 400
+    routing: str = "strong-first"  # or "cheap-first": easy questions try the local/secondary model before the primary
     today: Callable[[], date] = date.today
     breakers: dict[str, CircuitBreaker] = field(default_factory=dict)
     queue: list[dict] = field(default_factory=list)
@@ -41,9 +42,16 @@ class Gateway:
         for p in self.providers:
             self.breakers.setdefault(p.name, CircuitBreaker())
 
+    def _order(self, easy: bool) -> list[Provider]:
+        """Strong model first by default. With cheap-first, easy questions go to the cheaper models first and fall back to the strong one."""
+        if not (easy and self.routing == "cheap-first"):
+            return self.providers
+        cheap = [p for p in self.providers if p.name in ("local", "secondary")]
+        return cheap + [p for p in self.providers if p not in cheap]
+
     async def ask(self, student_ref: str, question: str, topic: str | None = None,
                   system_prompt: str | None = None, context: str | None = None,
-                  max_tokens: int | None = None) -> Answer:
+                  max_tokens: int | None = None, easy: bool = False) -> Answer:
         key = (student_ref, self.today())
         if self._usage.get(key, 0) >= self.daily_cap:
             return Answer("You have asked a lot of questions today. Try the lesson hints, and come back tomorrow.", "limit")
@@ -54,7 +62,7 @@ class Gateway:
             {"role": "system", "content": system_prompt or self.system_prompt},
             {"role": "user", "content": scrub(question) + (f"\n\n{scrub(context)}" if context else "")},
         ]
-        for provider in self.providers:
+        for provider in self._order(easy):
             breaker = self.breakers[provider.name]
             if not breaker.allow():
                 continue

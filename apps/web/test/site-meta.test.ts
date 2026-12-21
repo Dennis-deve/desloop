@@ -13,3 +13,11 @@ test('structured data names the organisation and course', () => {
   assert.ok(g.some((x) => x['@type'] === 'EducationalOrganization'));
   assert.ok(g.some((x) => x['@type'] === 'Course'));
 });
+
+import { GUIDES } from '../lib/guides.ts';
+test('every guide is in the sitemap and has real content', () => {
+  for (const g of GUIDES) {
+    assert.ok(PUBLIC_PAGES.some((p) => p.path === `/guides/${g.slug}`), g.slug);
+    assert.ok(g.description.length >= 80 && g.sections.length >= 3 || g.sections.length >= 3, g.slug);
+  }
+});

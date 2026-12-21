@@ -21,7 +21,8 @@ def build_gateway() -> Gateway:
         model = os.getenv(f"AI_{prefix}_MODEL")
         if base and model:
             providers.append(OpenAICompatibleProvider(name, base, model, os.getenv(f"AI_{prefix}_API_KEY", "")))
-    return Gateway(providers=providers, system_prompt=MENTOR_PROMPT, daily_cap=int(os.getenv("AI_DAILY_CAP", "60")))
+    return Gateway(providers=providers, system_prompt=MENTOR_PROMPT, daily_cap=int(os.getenv("AI_DAILY_CAP", "60")),
+                   routing=os.getenv("AI_ROUTING", "strong-first"))
 
 
 app = FastAPI(title="desloop AI service", version="0.2.0")
