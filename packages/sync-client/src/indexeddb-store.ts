@@ -1,5 +1,6 @@
-import { EntityType, LocalRecord, OutboxChange, ProjectMutation, SyncStore } from './types';
+import { EntityType, LocalRecord, OutboxChange, ProgressMutation, ProjectMutation, SyncStore } from './types';
 import { planProjectMutation } from './project-mutation';
+import { planProgressMutation } from './progress-mutation';
 
 const DB_VERSION = 1;
 
@@ -70,6 +71,32 @@ export class IndexedDbStore implements SyncStore {
       throw err;
     }
     await finished;
+  }
+
+  async mutateProgress(mutation: ProgressMutation): Promise<boolean> {
+    const tx = await this.tx(['records', 'outbox'], 'readwrite');
+    const records = tx.objectStore('records');
+    return new Promise<boolean>((resolve, reject) => {
+      let changed = false;
+      let failure: unknown;
+      tx.oncomplete = () => resolve(changed);
+      tx.onabort = () => reject(failure ?? tx.error ?? new Error('Progress save aborted'));
+      const range = IDBKeyRange.bound(['lesson_progress', ''], ['lesson_progress', '\uffff']);
+      const request = records.getAll(range) as IDBRequest<LocalRecord[]>;
+      request.onsuccess = () => {
+        try {
+          const existing = request.result.find((r) => !r.deleted && r.data.lessonId === mutation.lessonId);
+          const plan = planProgressMutation(existing, mutation);
+          if (!plan) return;
+          records.put(plan.record);
+          tx.objectStore('outbox').add(plan.change);
+          changed = true;
+        } catch (err) {
+          failure = err;
+          tx.abort();
+        }
+      };
+    });
   }
 
   async mutateProject(mutation: ProjectMutation): Promise<void> {

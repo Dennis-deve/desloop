@@ -77,6 +77,32 @@ describe.each(factories)('%s', (_name, make) => {
     expect(await store.outboxSize()).toBe(0);
   });
 
+  it('serializes concurrent progress saves and keeps a single monotonic record', async () => {
+    const input = { lessonId: 'html-1', clientUpdatedAt: '2026-12-10T08:00:00.000Z' };
+    await Promise.all([
+      store.mutateProgress({ ...input, recordId: 'p1', changeId: 'c1', furthestStep: 7, completed: false }),
+      store.mutateProgress({ ...input, recordId: 'p2', changeId: 'c2', furthestStep: 2, completed: true }),
+      store.mutateProgress({ ...input, recordId: 'p3', changeId: 'c3', furthestStep: 3, completed: false }),
+    ]);
+    const rows = await store.listRecords('lesson_progress');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].data).toEqual({ lessonId: 'html-1', furthestStep: 7, completed: true });
+    const queued = await store.outbox(10);
+    expect(queued.every((c) => c.id === rows[0].id)).toBe(true);
+    expect(queued[queued.length - 1].data).toEqual(rows[0].data);
+  });
+
+  it('rolls back a progress update if its queue entry fails', async () => {
+    const input = { lessonId: 'html-1', recordId: 'p1', clientUpdatedAt: '2026-12-10T08:00:00.000Z' };
+    await store.mutateProgress({ ...input, changeId: 'c1', furthestStep: 1, completed: false });
+    await store.enqueue(change('taken', 'other'));
+    const before = await store.listRecords('lesson_progress');
+    const queue = await store.outbox(10);
+    await expect(store.mutateProgress({ ...input, changeId: 'taken', furthestStep: 9, completed: true })).rejects.toBeDefined();
+    expect(await store.listRecords('lesson_progress')).toEqual(before);
+    expect(await store.outbox(10)).toEqual(queue);
+  });
+
   it('atomically replaces project edits while preserving other queued work', async () => {
     await store.enqueue(change('other', 'other'));
     await store.mutateProject({ op: 'upsert', id: 'a', name: 'First', files: { 'index.html': 'one' }, changeId: 'c1', clientUpdatedAt: '2026-12-10T08:00:00.000Z' });
@@ -160,6 +186,23 @@ describe.each(factories)('%s', (_name, make) => {
 });
 
 describe('IndexedDbStore persistence', () => {
+  it('serializes progress across separate connections to the same database', async () => {
+    const factory = new IDBFactory();
+    const first = new IndexedDbStore('shared-progress', factory);
+    const second = new IndexedDbStore('shared-progress', factory);
+    const base = { lessonId: 'html-1', clientUpdatedAt: '2026-12-10T08:00:00.000Z' };
+    await Promise.all([
+      first.mutateProgress({ ...base, recordId: 'p1', changeId: 'c1', furthestStep: 8, completed: false }),
+      second.mutateProgress({ ...base, recordId: 'p2', changeId: 'c2', furthestStep: 2, completed: true }),
+    ]);
+    const rows = await first.listRecords('lesson_progress');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].data).toEqual({ lessonId: 'html-1', furthestStep: 8, completed: true });
+    expect((await second.outbox(10)).every((c) => c.id === rows[0].id)).toBe(true);
+    await first.close();
+    await second.close();
+  });
+
   it('keeps records, queued changes and meta after the connection is closed and reopened', async () => {
     const factory = new IDBFactory();
     const first = new IndexedDbStore('persist', factory);
