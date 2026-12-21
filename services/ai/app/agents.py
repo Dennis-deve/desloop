@@ -7,6 +7,7 @@ from typing import Literal, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from .gateway import Answer, Gateway
+from .retrieval import KnowledgeBase
 from .validate import validate as validate_reply
 
 MENTOR_PROMPT = (
@@ -80,9 +81,25 @@ class State(TypedDict, total=False):
     safety: bool
     answer: Answer
     blocked_reason: str | None
+    sources: list[str]
 
 
-def build_graph(gateway: Gateway):
+NOTES_RULE = (
+    "\n\nLesson notes from this academy are included below the question. Prefer them over your own memory and never contradict them. "
+    "If the question is not covered by the notes, answer generally and say it goes beyond the lesson."
+)
+
+
+def build_graph(gateway: Gateway, kb: KnowledgeBase | None = None):
+    def with_notes(state: State, prompt: str, context: str | None) -> tuple[str, str | None, list[str]]:
+        """Adds the best-matching passages of the academy's own lessons, when there are any."""
+        if not kb:
+            return prompt, context, []
+        notes, titles = kb.notes_for(f"{state.get('lesson_title') or ''} {state['question']}")
+        if not notes:
+            return prompt, context, []
+        return prompt + NOTES_RULE, (context + "\n\n" if context else "") + "Lesson notes:\n" + notes, titles
+
     async def guard(state: State) -> State:
         if _SAFETY.search(state["question"]) or _SAFETY.search(state.get("persona") or ""):
             return {"safety": True, "answer": Answer(CARE_MESSAGE, "safety")}
@@ -99,15 +116,17 @@ def build_graph(gateway: Gateway):
 
     async def mentor(state: State) -> State:
         context = f"Lesson: {state['lesson_title']}" if state.get("lesson_title") else None
-        a = await gateway.ask(state["student_ref"], state["question"], state.get("topic"), ADULT_MENTOR_PROMPT if state.get("age_band") == "adult" else MENTOR_PROMPT, context)
-        return {"answer": _limit(a)}
+        prompt, context, titles = with_notes(state, ADULT_MENTOR_PROMPT if state.get("age_band") == "adult" else MENTOR_PROMPT, context)
+        a = await gateway.ask(state["student_ref"], state["question"], state.get("topic"), prompt, context)
+        return {"answer": _limit(a), "sources": titles}
 
     async def coach(state: State) -> State:
         context = f"The learner's code:\n{state['code']}"
         if state.get("lesson_title"):
             context = f"Lesson: {state['lesson_title']}\n" + context
-        a = await gateway.ask(state["student_ref"], state["question"], state.get("topic"), ADULT_COACH_PROMPT if state.get("age_band") == "adult" else COACH_PROMPT, context)
-        return {"answer": _limit(a)}
+        prompt, context, titles = with_notes(state, ADULT_COACH_PROMPT if state.get("age_band") == "adult" else COACH_PROMPT, context)
+        a = await gateway.ask(state["student_ref"], state["question"], state.get("topic"), prompt, context)
+        return {"answer": _limit(a), "sources": titles}
 
     async def explain(state: State) -> State:
         prompt = EXPLAIN_PROMPT.format(who="an adult learner" if state.get("age_band") == "adult" else "a young learner", tone=TONE.get(state.get("age_band") or "", DEFAULT_TONE))

@@ -64,6 +64,9 @@ export class ContentService {
     return `"${createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16)}"`;
   }
 
+  /** Every lesson as loaded now (built-in and published). Used to feed the AI mentor's lesson knowledge. */
+  all(): Lesson[] { return this.lessons; }
+
   async catalog(userId?: string) {
     await this.fresh();
     const locks = userId && this.gate ? await this.gate.lockMap(userId) : new Map<string, string | null>();
