@@ -6,6 +6,8 @@ export interface SyncClientOptions {
   transport: Transport;
   now?: () => string;
   uuid?: () => string;
+  /** Optional cross-client lock shared by clients using the same local database. */
+  withSyncLock?: <T>(work: () => Promise<T>) => Promise<T>;
 }
 
 export type TrySyncResult = { ok: true; report: SyncReport } | { ok: false; offline: true };
@@ -31,7 +33,7 @@ export class SyncClient {
       deviceId = `device-${uuid().slice(0, 8)}`;
       await opts.store.setMeta('deviceId', deviceId);
     }
-    const syncer = new Syncer(opts.store, opts.transport, { deviceId, now });
+    const syncer = new Syncer(opts.store, opts.transport, { deviceId, now, withSyncLock: opts.withSyncLock });
     return new SyncClient(opts.store, syncer, now, uuid);
   }
 

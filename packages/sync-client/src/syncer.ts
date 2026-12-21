@@ -23,6 +23,8 @@ export interface SyncerOptions {
   maxBatchBytes?: number;
   pullLimit?: number;
   now?: () => string;
+  /** Optional cross-client lock for the entire push/pull cycle. */
+  withSyncLock?: <T>(work: () => Promise<T>) => Promise<T>;
 }
 
 const CURSOR_KEY = 'cursor';
@@ -56,7 +58,9 @@ export class Syncer {
     // The same tab may request sync from multiple events at once. Share the in-flight
     // operation so two pushes/pulls cannot race each other within this client.
     if (this.running) return this.running;
-    const operation = this.performSync();
+    const operation = this.opts.withSyncLock
+      ? this.opts.withSyncLock(() => this.performSync())
+      : this.performSync();
     this.running = operation;
     try {
       return await operation;
