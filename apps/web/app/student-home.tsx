@@ -2,7 +2,8 @@
 import { AccountLinks } from './account-links';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import type { SyncClient } from '@desloop/sync-client';
+import type { RejectedChange, SyncClient } from '@desloop/sync-client';
+import { describeSync } from '../lib/sync-status';
 import { getSyncClient } from '../lib/sync';
 import { downloadAll, getCatalog, type CatalogEntry } from '../lib/content';
 import { logout } from '../lib/session';
@@ -36,6 +37,8 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
   const [online, setOnline] = useState(true);
   const [pending, setPending] = useState(0);
   const [status, setStatus] = useState('');
+  const [syncNotices, setSyncNotices] = useState<string[]>([]);
+  const [rejected, setRejected] = useState<RejectedChange[]>([]);
   const [progress, setProgress] = useState<Record<string, Progress>>({});
   const [client, setClient] = useState<SyncClient | null>(null);
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
@@ -72,22 +75,29 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
       if (p) next[l.id] = { furthestStep: p.furthestStep, completed: p.completed };
     }
     setProgress(next);
-    setPending(await c.pendingCount());
+    const count = await c.pendingCount();
+    setPending(count);
+    setRejected(await c.rejectedChanges());
+    return count;
   }, []);
 
   const syncNow = useCallback(
     async (c: SyncClient) => {
       try {
         const r = await c.trySync();
-        setStatus(!r.ok ? 'Saved on this device. Will sync when online.' : r.report.deferred
-          ? 'A project is still waiting to sync. Try syncing again.'
-          : 'Saved to your account');
+        const count = await refresh(c);
+        const message = describeSync(r, count);
+        setStatus(message.status);
+        if (message.notices.length) {
+          // Keep notices visible across subsequent syncs in this view until the learner dismisses them.
+          setSyncNotices((current) => [...new Set([...current, ...message.notices])]);
+        }
       } catch {
         // Do not clear a session here: it may have been replaced by another tab while
         // this sync was waiting, and storage or server errors are not proof of logout.
         setStatus('Could not sync. Try again, or sign out and sign in again.');
+        try { await refresh(c); } catch { /* local storage may also be unavailable */ }
       }
-      await refresh(c);
     },
     [refresh],
   );
@@ -180,6 +190,19 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
         {status ? ` · ${status}` : ''}
       </p>
       {online && client && <button className="ghost small" onClick={() => { void syncNow(client); }}>Sync now</button>}
+      {syncNotices.length > 0 && <div className="msg info" role="alert">
+        {syncNotices.map((notice) => <p key={notice}>{notice}</p>)}
+        <button className="ghost small" onClick={() => setSyncNotices([])}>Dismiss notices</button>
+      </div>}
+      {rejected.length > 0 && <details className="msg info">
+        <summary>Previous rejected sync changes ({rejected.length})</summary>
+        <p>These were removed from the waiting queue when the server rejected them. Check your work; later syncs may have succeeded.</p>
+        <ul>{rejected.slice(-5).reverse().map((item, index) => <li key={`${item.changeId ?? item.id}-${index}`}>
+          {item.entity.replace('_', ' ')} · {item.reason} · {item.at} · ID: {item.id}
+        </li>)}</ul>
+        {rejected.length > 5 && <p>Showing the 5 most recent recorded rejections.</p>}
+      </details>}
+      <p className="msg info">Sharing a device? Use a separate browser profile for each account. Signing out does not remove saved work from this device.</p>
       {saved !== null && saved >= catalog.filter((l) => !l.locked).length && <p data-testid="offline-ready" className="msg ok">All lessons are saved for offline use.</p>}
       {pyReady && <p data-testid="python-ready" className="msg ok">Python is saved for offline use.</p>}
 
