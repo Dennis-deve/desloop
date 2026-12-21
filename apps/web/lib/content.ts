@@ -1,4 +1,5 @@
 import { API_URL, getAccessToken } from './session';
+import { fetchContentJson } from './content-fetch';
 
 export interface RealLife { whatItIs: string; whatItDoes: string; whereUsed: string[]; youCouldBuild: string }
 
@@ -22,24 +23,8 @@ async function cacheOpen(): Promise<Cache | null> {
 async function getJson<T>(path: string): Promise<T> {
   const url = API_URL + path;
   const cache = await cacheOpen();
-  try {
-    const token = await getAccessToken();
-    const res = await fetch(url, { headers: token ? { authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(10_000) });
-    if (res.ok) {
-      await cache?.put(url, res.clone());
-      return (await res.json()) as T;
-    }
-    if (res.status === 401) throw new Error('auth');
-  } catch (err) {
-    if ((err as Error).message === 'auth') {
-      const hit = await cache?.match(url);
-      if (hit) return (await hit.json()) as T;
-      throw err;
-    }
-  }
-  const hit = await cache?.match(url);
-  if (hit) return (await hit.json()) as T;
-  throw new Error('offline-and-not-saved');
+  const token = await getAccessToken();
+  return fetchContentJson<T>(url, token, cache);
 }
 
 export const getCatalog = () => getJson<Catalog>('/content/catalog');
