@@ -1,6 +1,7 @@
 import { EntityType, LocalRecord, OutboxChange, ProgressMutation, ProjectMutation, SyncStore } from './types';
 import { planProjectMutation } from './project-mutation';
 import { planProgressMutation } from './progress-mutation';
+import { mergePulledProgress, mergeRecordVersion } from './record-reconcile';
 
 /** In-memory store for tests and server-side use. Nothing survives a restart. */
 export class MemoryStore implements SyncStore {
@@ -34,6 +35,18 @@ export class MemoryStore implements SyncStore {
     this.records.set(this.key(record.entity, record.id), record);
     this.queue.push(change);
     return true;
+  }
+
+  async applyPulledProgress(record: LocalRecord): Promise<void> {
+    const remote = structuredClone(record);
+    const key = this.key(remote.entity, remote.id);
+    this.records.set(key, structuredClone(mergePulledProgress(this.records.get(key), remote)));
+  }
+
+  async updateRecordVersion(entity: EntityType, id: string, serverVersion: number, version?: number): Promise<void> {
+    const key = this.key(entity, id);
+    const local = this.records.get(key);
+    if (local) this.records.set(key, structuredClone(mergeRecordVersion(local, serverVersion, version)));
   }
 
   async mutateProject(mutation: ProjectMutation) {

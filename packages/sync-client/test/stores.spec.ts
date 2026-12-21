@@ -92,6 +92,36 @@ describe.each(factories)('%s', (_name, make) => {
     expect(queued[queued.length - 1].data).toEqual(rows[0].data);
   });
 
+  it.each([false, true])('merges pulled progress with a concurrent local save (pull first: %s)', async (pullFirst) => {
+    const initial = { lessonId: 'html-1', recordId: 'p1', changeId: 'c1', clientUpdatedAt: '2026-12-10T08:00:00.000Z', furthestStep: 1, completed: false };
+    await store.mutateProgress(initial);
+    const remote = record('p1', { entity: 'lesson_progress', serverVersion: 8, version: 2, data: { lessonId: 'html-1', furthestStep: 3, completed: false } });
+    const save = () => store.mutateProgress({ ...initial, changeId: 'c2', furthestStep: 9, completed: true });
+    const pull = () => store.applyPulledProgress(remote);
+    await Promise.all(pullFirst ? [pull(), save()] : [save(), pull()]);
+    expect(await store.getRecord('lesson_progress', 'p1')).toMatchObject({
+      serverVersion: 8, version: 2, data: { lessonId: 'html-1', furthestStep: 9, completed: true },
+    });
+    expect((await store.outbox(10)).at(-1)?.data).toMatchObject({ furthestStep: 9, completed: true });
+  });
+
+  it('updates server metadata without overwriting a concurrent local project edit', async () => {
+    const time = '2026-12-10T08:00:00.000Z';
+    await store.mutateProject({ op: 'upsert', id: 'p', name: 'old', files: { a: 'old' }, changeId: 'c1', clientUpdatedAt: time });
+    await Promise.all([
+      store.mutateProject({ op: 'upsert', id: 'p', name: 'new', files: { a: 'new' }, changeId: 'c2', clientUpdatedAt: time }),
+      store.updateRecordVersion('project', 'p', 10, 3),
+    ]);
+    expect(await store.getRecord('project', 'p')).toMatchObject({ serverVersion: 10, version: 3, data: { name: 'new', files: { a: 'new' } } });
+    await store.updateRecordVersion('project', 'p', 9, 2);
+    expect(await store.getRecord('project', 'p')).toMatchObject({ serverVersion: 10, version: 3 });
+  });
+
+  it('does not create a missing record when updating server metadata', async () => {
+    await store.updateRecordVersion('project', 'missing', 10, 3);
+    expect(await store.getRecord('project', 'missing')).toBeUndefined();
+  });
+
   it('rolls back a progress update if its queue entry fails', async () => {
     const input = { lessonId: 'html-1', recordId: 'p1', clientUpdatedAt: '2026-12-10T08:00:00.000Z' };
     await store.mutateProgress({ ...input, changeId: 'c1', furthestStep: 1, completed: false });
@@ -199,6 +229,21 @@ describe('IndexedDbStore persistence', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].data).toEqual({ lessonId: 'html-1', furthestStep: 8, completed: true });
     expect((await second.outbox(10)).every((c) => c.id === rows[0].id)).toBe(true);
+    await first.close();
+    await second.close();
+  });
+
+  it('serializes a pulled update and a local save across two connections', async () => {
+    const factory = new IDBFactory();
+    const first = new IndexedDbStore('shared-pull-progress', factory);
+    const second = new IndexedDbStore('shared-pull-progress', factory);
+    const base = { lessonId: 'html-1', recordId: 'p1', changeId: 'c1', clientUpdatedAt: '2026-12-10T08:00:00.000Z', furthestStep: 1, completed: false };
+    await first.mutateProgress(base);
+    await Promise.all([
+      first.applyPulledProgress(record('p1', { entity: 'lesson_progress', serverVersion: 8, version: 2, data: { lessonId: 'html-1', furthestStep: 3, completed: false } })),
+      second.mutateProgress({ ...base, changeId: 'c2', furthestStep: 9, completed: true }),
+    ]);
+    expect(await first.getRecord('lesson_progress', 'p1')).toMatchObject({ serverVersion: 8, data: { furthestStep: 9, completed: true } });
     await first.close();
     await second.close();
   });
