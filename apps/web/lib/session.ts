@@ -55,11 +55,15 @@ async function refresh(current: Tokens, revision: number): Promise<Tokens | null
   if (refreshing?.revision === revision && refreshing.accessToken === current.accessToken && refreshing.refreshToken === current.refreshToken) {
     return refreshing.promise;
   }
-  const promise = (async () => {
+  const performRefresh = async () => {
+    // Another tab may have refreshed or replaced this session while we waited.
+    // Never send a refresh token after that: reuse revokes the whole token family.
+    if (!isCurrentSession(current, revision)) return null;
     const res = await fetch(`${API_URL}/auth/refresh`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ refreshToken: current.refreshToken }),
+      signal: AbortSignal.timeout(20_000),
     });
     if (res.status === 401) {
       if (isCurrentSession(current, revision)) saveTokens(null);
@@ -72,7 +76,13 @@ async function refresh(current: Tokens, revision: number): Promise<Tokens | null
     const next = { accessToken: body.accessToken, refreshToken: body.refreshToken, role: current.role, displayName: current.displayName };
     saveTokens(next);
     return next;
-  })();
+  };
+  // Web Locks serializes rotation across tabs on browsers that support it. Without it,
+  // the existing same-tab single flight still applies, but cross-tab races remain.
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  const promise: Promise<Tokens | null> = (async () => locks
+    ? await locks.request('desloop-session-refresh-v1', { mode: 'exclusive' }, performRefresh)
+    : await performRefresh())();
   const operation = { revision, accessToken: current.accessToken, refreshToken: current.refreshToken, promise };
   refreshing = operation;
   try {
