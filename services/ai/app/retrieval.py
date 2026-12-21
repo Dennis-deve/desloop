@@ -68,6 +68,14 @@ class KnowledgeBase:
         out.sort(key=lambda x: -x[1])
         return out[:k]
 
+    def coverage(self, query: str) -> float:
+        """Share of the question's meaningful words found in the best-matching lesson (0 to 1). High means the lessons clearly cover it."""
+        hits = self.search(query, 1, min_score=0.01)
+        q = set(tokens(query))
+        if not hits or not q:
+            return 0.0
+        return len(q & set(hits[0][0].toks)) / len(q)
+
     def notes_for(self, query: str, k: int = 3) -> tuple[str, list[str]]:
         hits = self.search(query, k)
         if not hits:

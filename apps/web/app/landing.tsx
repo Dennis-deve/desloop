@@ -136,7 +136,7 @@ export function LandingFooter() {
     <footer className="foot">
       <p>desloop Academy by Destech Solutions. Children sign in with the username their parent made for them. Adults can sign up themselves.</p>
       <nav aria-label="More about desloop" style={{ display: 'flex', gap: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
-        <a href="/safety">Child safety</a><a href="/community-rules">Community rules</a><a href="/referral-terms">Earn by sharing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/signin">Sign in</a>
+        <a href="/guides">Free guides</a><a href="/safety">Child safety</a><a href="/community-rules">Community rules</a><a href="/referral-terms">Earn by sharing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/signin">Sign in</a>
       </nav>
     </footer>
   );

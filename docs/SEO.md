@@ -18,3 +18,6 @@
 - What moves you up: real pages with useful words, other sites linking to you, and people staying and returning. Over time add public pages people search for (for example "learn HTML for kids", "coding classes in Ghana") with real, helpful content, such as free lesson previews and articles.
 - Lesson pages are behind sign-in and are not listed. If you want lessons to bring search traffic, publish a few free preview lessons on public pages.
 - The page text is English. French is for the interface only, so search results in other languages will not appear until public pages exist in them.
+
+## Free guides
+`/guides` has four public guides (HTML, CSS, JavaScript, AI) with structured data and a sign-up link. They are in the sitemap. Add more in `apps/web/lib/guides.ts`: one entry per page, real useful text, pointing to the free course. This is the main way lesson-style content can bring search traffic.

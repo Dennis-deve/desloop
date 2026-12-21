@@ -31,3 +31,7 @@ General models are weak in Twi and other local languages. The realistic route is
 
 ## Safety rules that never change
 Personal data is stripped before any model call; a person decides safeguarding cases; every reply passes the reply-check; ask each provider about children's-data terms before you send anything.
+
+## Added later
+- **Approved answers:** Staff → AI answers. Write good answers to common questions; the mentor searches them with the lessons. Never paste anything a learner wrote.
+- **Cheaper routing:** set `AI_ROUTING=cheap-first` on the AI service. Short questions your lessons clearly cover go to the `local`/`secondary` model first and fall back to the strong one. Default is `strong-first` (no change). Check it with the test set before turning it on.

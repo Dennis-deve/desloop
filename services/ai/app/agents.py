@@ -117,7 +117,9 @@ def build_graph(gateway: Gateway, kb: KnowledgeBase | None = None):
     async def mentor(state: State) -> State:
         context = f"Lesson: {state['lesson_title']}" if state.get("lesson_title") else None
         prompt, context, titles = with_notes(state, ADULT_MENTOR_PROMPT if state.get("age_band") == "adult" else MENTOR_PROMPT, context)
-        a = await gateway.ask(state["student_ref"], state["question"], state.get("topic"), prompt, context)
+        # Easy = a short question the lessons clearly cover. Only used when routing is set to cheap-first.
+        easy = bool(kb) and len(state["question"].split()) <= 25 and kb.coverage(state['question']) >= 0.6
+        a = await gateway.ask(state["student_ref"], state["question"], state.get("topic"), prompt, context, easy=easy)
         return {"answer": _limit(a), "sources": titles}
 
     async def coach(state: State) -> State:

@@ -3,6 +3,7 @@ import { createHash } from 'crypto';
 import { APP_CONFIG, AppConfig } from '../config';
 import { ContentService } from '../content/content.service';
 import type { Lesson } from '../content/content.types';
+import { ApprovedAnswersService } from './approved-answers.service';
 
 const EVERY_MS = 15 * 60_000;
 
@@ -25,7 +26,7 @@ export class KnowledgeSyncService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   private lastHash = '';
   fetcher: typeof fetch = (...a) => fetch(...a);
-  constructor(private readonly content: ContentService, @Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
+  constructor(private readonly content: ContentService, private readonly approved: ApprovedAnswersService, @Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
 
   onModuleInit() {
     if (process.env.NODE_ENV === 'test' || !this.cfg.aiServiceUrl) return;
@@ -38,7 +39,10 @@ export class KnowledgeSyncService implements OnModuleInit, OnModuleDestroy {
   /** Returns true when something was sent. Skips quietly when nothing changed or the AI service is not set. */
   async sync(): Promise<boolean> {
     if (!this.cfg.aiServiceUrl) return false;
-    const docs = this.content.all().map((l) => ({ id: l.id, title: l.title.slice(0, 120), text: lessonText(l).slice(0, 4000) }));
+    const docs = [
+      ...this.content.all().map((l) => ({ id: l.id, title: l.title.slice(0, 120), text: lessonText(l).slice(0, 4000) })),
+      ...(await this.approved.docs()),
+    ].slice(0, 500);
     const hash = createHash('sha256').update(JSON.stringify(docs)).digest('hex');
     if (hash === this.lastHash) return false;
     const r = await this.fetcher(`${this.cfg.aiServiceUrl}/knowledge/sync`, {

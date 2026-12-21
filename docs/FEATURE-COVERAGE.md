@@ -105,3 +105,6 @@ Company registration, hiring, equity, NDAs, school sales, pilots, funding, marke
 | AI lesson knowledge (retrieval) | Built | Mentor and coach search the approved lesson text and cite lesson titles. Keyword search; embeddings are a later upgrade |
 | AI test set | Built | 36 starter cases and a runner (`services/ai/evals`). Needs your model keys to score a real model; the safety cases run without one. See `docs/AI-BUILD-GUIDE.md` |
 | Own fine-tuned model, offline on-device AI, local-language voice models | Not built | Need your data, legal sign-off and servers. See the build guide |
+| Cheap-then-strong AI routing | Built, off by default | `AI_ROUTING=cheap-first` |
+| Approved AI answers | Built | Staff → AI answers |
+| Public guides for search | Built | `/guides` (4 guides) |

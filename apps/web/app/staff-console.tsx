@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { EventsAdmin } from './events-panel';
 import { CoursesAdmin } from './path-panel';
-import { ConnectionsAdmin, OlympiadsAdmin } from './olympiads-panel';
+import { ApprovedAnswersAdmin, ConnectionsAdmin, OlympiadsAdmin } from './olympiads-panel';
 import { Msg, errText, when } from './ui-bits';
 
 interface Me { roles: string[]; mfaEnabled: boolean; mfaRequired: boolean; active: boolean }
@@ -11,7 +11,7 @@ const RISK: Record<string, string> = { low: '🟢 low', medium: '🟡 medium', h
 
 export function StaffConsole() {
   const [me, setMe] = useState<Me | null>(null);
-  const [tab, setTab] = useState<'cases' | 'reviews' | 'roster' | 'events' | 'courses' | 'olympiads' | 'connections'>('cases');
+  const [tab, setTab] = useState<'cases' | 'reviews' | 'roster' | 'events' | 'courses' | 'olympiads' | 'connections' | 'aianswers'>('cases');
   const [error, setError] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => {
@@ -32,6 +32,7 @@ export function StaffConsole() {
         {isAdmin && <button className={tab === 'courses' ? '' : 'ghost'} onClick={() => setTab('courses')} data-testid="tab-courses">Courses</button>}
         {isAdmin && <button className={tab === 'olympiads' ? '' : 'ghost'} onClick={() => setTab('olympiads')} data-testid="tab-olympiads">Olympiads</button>}
         {isAdmin && <button className={tab === 'connections' ? '' : 'ghost'} onClick={() => setTab('connections')} data-testid="tab-connections">Connections</button>}
+        {isAdmin && <button className={tab === 'aianswers' ? '' : 'ghost'} onClick={() => setTab('aianswers')} data-testid="tab-aianswers">AI answers</button>}
         {isAdmin && <button className={tab === 'events' ? '' : 'ghost'} onClick={() => setTab('events')} data-testid="tab-events">Events</button>}
       </div>
       {tab === 'cases' && <Cases />}
@@ -41,6 +42,7 @@ export function StaffConsole() {
       {tab === 'courses' && isAdmin && <CoursesAdmin />}
       {tab === 'olympiads' && isAdmin && <OlympiadsAdmin />}
       {tab === 'connections' && isAdmin && <ConnectionsAdmin />}
+      {tab === 'aianswers' && isAdmin && <ApprovedAnswersAdmin />}
     </div>
   );
 }

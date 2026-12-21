@@ -1,7 +1,7 @@
 import { APP_CONFIG, AppConfig } from '../src/config';
 import { KnowledgeSyncService, lessonText } from '../src/mentor/knowledge-sync.service';
 import { ContentService } from '../src/content/content.service';
-import { TestApp, createTestApp } from './helpers';
+import { PASSWORD, TestApp, createTestApp, http, registerParent, resetDb } from './helpers';
 
 describe('lesson knowledge for the AI mentor', () => {
   let t: TestApp;
@@ -32,5 +32,28 @@ describe('lesson knowledge for the AI mentor', () => {
     (svc as any).lastHash = '';
     await expect(svc.sync()).rejects.toThrow(/500/);
     cfg.aiServiceUrl = ''; cfg.aiServiceKey = '';
+  });
+
+  it('lets only an admin manage approved answers, and sends active ones to the mentor', async () => {
+    await resetDb(t.db);
+    await t.db.query('truncate approved_answers');
+    const a = await registerParent(t.baseUrl, 'admin@example.com');
+    await t.db.query(`update users set role = 'platform_admin' where id = $1`, [a.user.id]);
+    const admin = (await http(t.baseUrl, 'POST', '/auth/login', { body: { identifier: 'admin@example.com', password: PASSWORD } })).body.accessToken;
+    const p = await registerParent(t.baseUrl, 'p@example.com');
+    expect((await http(t.baseUrl, 'GET', '/mentor/approved', { token: p.accessToken })).status).toBe(403);
+    expect((await http(t.baseUrl, 'POST', '/mentor/approved', { token: admin, body: { question: 'ab', answer: 'x' } })).status).toBe(400);
+    const made = await http(t.baseUrl, 'POST', '/mentor/approved', { token: admin, body: { question: 'What is a browser?', answer: 'A browser is the app that opens websites, like Chrome.' } });
+    expect(made.status).toBe(201);
+    const svc = t.app.get(KnowledgeSyncService);
+    const cfg = t.app.get<AppConfig>(APP_CONFIG);
+    let body: any; cfg.aiServiceUrl = 'http://ai.test';
+    svc.fetcher = (async (_u: any, init: any) => { body = JSON.parse(init.body); return new Response('{}'); }) as any;
+    (svc as any).lastHash = ''; await svc.sync();
+    expect(body.docs.some((d: any) => d.title.startsWith('Approved answer: What is a browser?'))).toBe(true);
+    await http(t.baseUrl, 'PUT', `/mentor/approved/${made.body.id}`, { token: admin, body: { question: 'What is a browser?', answer: 'A browser is the app that opens websites, like Chrome.', active: false } });
+    (svc as any).lastHash = ''; await svc.sync();
+    expect(body.docs.some((d: any) => d.id.startsWith('qa-'))).toBe(false);
+    cfg.aiServiceUrl = '';
   });
 });
