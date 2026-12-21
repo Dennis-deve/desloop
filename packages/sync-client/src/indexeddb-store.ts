@@ -125,6 +125,33 @@ export class IndexedDbStore implements SyncStore {
     await this.updateRecord(record.entity, record.id, (local) => mergePulledProgress(local, record));
   }
 
+  async applyPulledProject(record: LocalRecord): Promise<boolean> {
+    const tx = await this.tx(['records', 'outbox'], 'readwrite');
+    return new Promise<boolean>((resolve, reject) => {
+      let applied = false;
+      let failure: unknown;
+      tx.oncomplete = () => resolve(applied);
+      tx.onabort = () => reject(failure ?? tx.error ?? new Error('Project pull aborted'));
+      const cursorRequest = tx.objectStore('outbox').openCursor();
+      cursorRequest.onsuccess = () => {
+        try {
+          const cursor = cursorRequest.result;
+          if (cursor) {
+            const change = cursor.value as StoredChange;
+            if (change.entity === 'project' && change.id === record.id) return;
+            cursor.continue();
+          } else {
+            tx.objectStore('records').put(record);
+            applied = true;
+          }
+        } catch (err) {
+          failure = err;
+          tx.abort();
+        }
+      };
+    });
+  }
+
   async updateRecordVersion(entity: EntityType, id: string, serverVersion: number, version?: number): Promise<void> {
     await this.updateRecord(entity, id, (local) => local && mergeRecordVersion(local, serverVersion, version));
   }

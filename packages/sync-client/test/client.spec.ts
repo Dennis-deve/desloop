@@ -454,6 +454,35 @@ describe('reconciling with the server', () => {
     expect((await client.listProjects())[0].data).toMatchObject({ name: 'after', files: { a: 'new' } });
   });
 
+  it('defers a project pull when a local edit appears during the request, then retries without advancing the cursor', async () => {
+    const store = new MemoryStore();
+    const { client, transport } = await setup(store);
+    const id = 'project-1';
+    await store.putRecord({ entity: 'project', id, deleted: false, serverVersion: 4, version: 1, data: { name: 'old', files: {} } });
+    await store.setMeta('cursor', 4);
+    const remote = serverChange({ entity: 'project', id, serverVersion: 6, data: { name: 'remote', files: { a: 'remote' }, version: 2 } });
+    transport.pullPages = [{ changes: [remote], nextSince: 6, hasMore: false }];
+    const pull = transport.pull.bind(transport);
+    jest.spyOn(transport, 'pull').mockImplementationOnce(async (since) => {
+      await client.saveProject({ id, name: 'local', files: { a: 'new' } });
+      return pull(since);
+    });
+    const first = await client.sync();
+    expect(first.deferred).toBe(true);
+    expect(first.pulled).toBe(0);
+    expect(await store.getMeta('cursor')).toBe(4);
+    expect((await client.listProjects())[0].data.name).toBe('local');
+    expect(await client.pendingCount()).toBe(1);
+
+    transport.pullPages = [{ changes: [serverChange({ entity: 'project', id, serverVersion: 7, data: { name: 'local', files: { a: 'new' }, version: 2 } })], nextSince: 7, hasMore: false }];
+    const second = await client.sync();
+    expect(second.deferred).toBe(false);
+    expect(await client.pendingCount()).toBe(0);
+    expect(await store.getMeta('cursor')).toBe(7);
+    expect(transport.pullCalls).toEqual([4, 4]);
+    expect((await client.listProjects())[0].data.name).toBe('local');
+  });
+
   it('records the server version after a push so later project edits use the right base', async () => {
     const { client, transport, store } = await setup();
     const id = await client.saveProject({ name: 'Site', files: { a: '1' } });

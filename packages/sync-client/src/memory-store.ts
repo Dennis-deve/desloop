@@ -43,6 +43,13 @@ export class MemoryStore implements SyncStore {
     this.records.set(key, structuredClone(mergePulledProgress(this.records.get(key), remote)));
   }
 
+  async applyPulledProject(record: LocalRecord): Promise<boolean> {
+    const remote = structuredClone(record);
+    if (this.queue.some((change) => change.entity === 'project' && change.id === remote.id)) return false;
+    this.records.set(this.key(remote.entity, remote.id), remote);
+    return true;
+  }
+
   async updateRecordVersion(entity: EntityType, id: string, serverVersion: number, version?: number): Promise<void> {
     const key = this.key(entity, id);
     const local = this.records.get(key);

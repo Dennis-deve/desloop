@@ -101,6 +101,8 @@ export interface SyncStore {
   mutateProgress(mutation: ProgressMutation): Promise<boolean>;
   /** Merge a pulled progress record with the latest local copy atomically. */
   applyPulledProgress(record: LocalRecord): Promise<void>;
+  /** Apply a pulled project only if no local project mutation is queued; return whether applied. */
+  applyPulledProject(record: LocalRecord): Promise<boolean>;
   /** Update server metadata without overwriting a concurrently edited record. */
   updateRecordVersion(entity: EntityType, id: string, serverVersion: number, version?: number): Promise<void>;
   /** Apply a project edit or deletion and replace its queued changes in one transaction. */
