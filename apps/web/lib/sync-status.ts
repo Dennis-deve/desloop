@@ -25,6 +25,7 @@ export function describeSync(result: TrySyncResult, pending: number): { status: 
       (report.pushed.conflict > 0 && report.conflicts.length === 0)) {
     notices.push('A project conflict needs review. Check your projects before making further changes.');
   }
+  if (report.retryable > 0) return { status: 'The server could not save some changes. They remain queued; try syncing again later.', notices };
   if (report.deferred) return { status: 'A project is still waiting to sync. Try syncing again.', notices };
   if (pending > 0) return { status: 'Some changes are still waiting to sync. Try syncing again.', notices };
   if (notices.length) return { status: 'Sync finished with issues to review.', notices };

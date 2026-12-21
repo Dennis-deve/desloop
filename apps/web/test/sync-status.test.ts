@@ -4,7 +4,7 @@ import type { SyncReport } from '@desloop/sync-client';
 import { describeConflict, describeSync } from '../lib/sync-status.ts';
 
 function report(over: Partial<SyncReport> = {}): SyncReport {
-  return { pushed: { applied: 0, merged: 0, duplicate: 0, conflict: 0, rejected: 0 }, pulled: 0, deferred: false, conflicts: [], ...over };
+  return { pushed: { applied: 0, merged: 0, duplicate: 0, conflict: 0, rejected: 0 }, pulled: 0, retryable: 0, deferred: false, conflicts: [], ...over };
 }
 
 test('reports success only when nothing is waiting and no issues are reported', () => {
@@ -12,6 +12,12 @@ test('reports success only when nothing is waiting and no issues are reported', 
   assert.match(describeSync({ ok: true, report: report() }, 2).status, /still waiting/);
   assert.match(describeSync({ ok: true, report: report({ deferred: true }) }, 0).status, /waiting/);
   assert.match(describeSync({ ok: false, offline: true }, 2).status, /Could not reach/);
+});
+
+test('shows a retryable server error without calling it a permanent rejection', () => {
+  const result = describeSync({ ok: true, report: report({ retryable: 1, deferred: true }) }, 1);
+  assert.match(result.status, /remain queued/);
+  assert.deepEqual(result.notices, []);
 });
 
 test('describes conflict copies and delete conflicts without conflating them', () => {
