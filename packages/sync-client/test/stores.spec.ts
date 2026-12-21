@@ -55,6 +55,28 @@ describe.each(factories)('%s', (_name, make) => {
     expect((await store.getRecord('project', 'a'))?.version).toBe(2);
   });
 
+  it('writes a record and its change together', async () => {
+    await store.putRecordAndEnqueue(record('a'), change('c1', 'a'));
+    expect(await store.getRecord('project', 'a')).toEqual(record('a'));
+    expect(await store.outbox(10)).toEqual([change('c1', 'a')]);
+  });
+
+  it('does not update the record if adding the queued change fails', async () => {
+    await store.putRecord(record('a', { version: 1 }));
+    await store.enqueue(change('duplicate'));
+    await expect(store.putRecordAndEnqueue(record('a', { version: 2 }), change('duplicate', 'a'))).rejects.toBeDefined();
+    expect((await store.getRecord('project', 'a'))?.version).toBe(1);
+    expect(await store.outbox(10)).toEqual([change('duplicate')]);
+  });
+
+  it('rolls back if the queued change cannot be cloned', async () => {
+    const invalid = change('bad', 'a');
+    invalid.data = { value: () => 'cannot be cloned' };
+    await expect(store.putRecordAndEnqueue(record('a'), invalid)).rejects.toBeDefined();
+    expect(await store.getRecord('project', 'a')).toBeUndefined();
+    expect(await store.outboxSize()).toBe(0);
+  });
+
   it('keeps the outbox in the order changes were queued', async () => {
     for (const id of ['c1', 'c2', 'c3', 'c4']) await store.enqueue(change(id));
     expect((await store.outbox(10)).map((c) => c.changeId)).toEqual(['c1', 'c2', 'c3', 'c4']);

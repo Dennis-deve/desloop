@@ -40,6 +40,31 @@ describe('writing while offline', () => {
     expect(ids.size).toBe(1);
   });
 
+  it('retries progress when the atomic local save fails', async () => {
+    const store = new MemoryStore();
+    const realSave = store.putRecordAndEnqueue.bind(store);
+    jest.spyOn(store, 'putRecordAndEnqueue').mockRejectedValueOnce(new Error('storage unavailable')).mockImplementation(realSave);
+    const { client } = await setup(store);
+    await expect(client.recordProgress('html-1', 3)).rejects.toThrow('storage unavailable');
+    expect(await client.getProgress('html-1')).toBeUndefined();
+    expect(await client.pendingCount()).toBe(0);
+    expect(await client.recordProgress('html-1', 3)).toBe(true);
+    expect(await client.pendingCount()).toBe(1);
+  });
+
+  it('does not retain a quiz attempt when the local save fails', async () => {
+    const store = new MemoryStore();
+    jest.spyOn(store, 'putRecordAndEnqueue').mockRejectedValueOnce(new Error('storage unavailable'));
+    const { client } = await setup(store);
+    const attempt = { quizId: 'q1', score: 100, answers: ['a'] };
+    await expect(client.recordQuizAttempt(attempt)).rejects.toThrow('storage unavailable');
+    expect(await client.listQuizAttempts('q1')).toEqual([]);
+    expect(await client.pendingCount()).toBe(0);
+    await client.recordQuizAttempt(attempt);
+    expect(await client.listQuizAttempts('q1')).toHaveLength(1);
+    expect(await client.pendingCount()).toBe(1);
+  });
+
   it('saves quiz attempts as separate records', async () => {
     const { client } = await setup();
     await client.recordQuizAttempt({ quizId: 'q1', score: 60, answers: ['a'] });

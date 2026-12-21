@@ -46,15 +46,14 @@ export class SyncClient {
 
     const id = existing?.id ?? this.uuid();
     const data = { lessonId, furthestStep: step, completed: done };
-    await this.store.putRecord({
+    await this.store.putRecordAndEnqueue({
       entity: 'lesson_progress',
       id,
       data,
       deleted: false,
       serverVersion: existing?.serverVersion ?? null,
       version: existing?.version ?? 0,
-    });
-    await this.queue({ entity: 'lesson_progress', op: 'upsert', id, data });
+    }, this.makeChange({ entity: 'lesson_progress', op: 'upsert', id, data }));
     return true;
   }
 
@@ -77,8 +76,10 @@ export class SyncClient {
       answers: input.answers,
       attemptedAt: input.attemptedAt ?? this.now(),
     };
-    await this.store.putRecord({ entity: 'quiz_attempt', id, data, deleted: false, serverVersion: null, version: 0 });
-    await this.queue({ entity: 'quiz_attempt', op: 'upsert', id, data });
+    await this.store.putRecordAndEnqueue(
+      { entity: 'quiz_attempt', id, data, deleted: false, serverVersion: null, version: 0 },
+      this.makeChange({ entity: 'quiz_attempt', op: 'upsert', id, data }),
+    );
     return id;
   }
 
@@ -156,8 +157,12 @@ export class SyncClient {
 
   // ------------------------------------------------------------ internals
 
+  private makeChange(change: Omit<OutboxChange, 'changeId' | 'clientUpdatedAt'>): OutboxChange {
+    return { ...change, changeId: this.uuid(), clientUpdatedAt: this.now() };
+  }
+
   private async queue(change: Omit<OutboxChange, 'changeId' | 'clientUpdatedAt'>): Promise<void> {
-    await this.store.enqueue({ ...change, changeId: this.uuid(), clientUpdatedAt: this.now() });
+    await this.store.enqueue(this.makeChange(change));
   }
 
   private async dropPending(entity: OutboxChange['entity'], id: string): Promise<void> {
