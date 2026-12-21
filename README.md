@@ -23,17 +23,8 @@ Accounts, offline-first sync, an installable web app, the AI gateway skeleton, r
 - **Payments (M5):** family plans paid through Paystack (mobile money and card). Price from the server, signed webhook, amount and currency checks, safe against replays. See `DEPLOY.md`.
 
 ## Run it
-```bash
-cp .env.example .env            # then edit JWT_SECRET
-docker compose up -d            # Postgres (pgvector) and Redis
-npm install
-npm run migrate
-npm run dev:api                 # http://localhost:3001
-npm run dev:web                 # http://localhost:3000
-cd services/ai && python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/uvicorn app.main:app --port 8000
-```
-Tests: `npm test` (needs Postgres at `TEST_DATABASE_URL`, default `postgres://postgres@127.0.0.1:5433/desloop_test`), `cd services/ai && pytest`.
+
+See [Development baseline and release checklist](docs/DEVELOPMENT-BASELINE.md) for local setup, explicitly loading environment variables, test database instructions, and the currently verified baseline. The API does not automatically load the root `.env` file. `npm test` requires a separate disposable PostgreSQL test database; never point it at production data.
 Browser offline tests (`e2e/offline.mjs` for lessons, `e2e/lab.mjs` for the coding lab): start API (with `CORS_ORIGINS=http://localhost:3000`) and `next start`, create a child account, then `node apps/web/e2e/offline.mjs <username> <password>` (needs Playwright). `npm run build` copies the Python runtime into `apps/web/public/pyodide` (about 14 MB, not stored in Git).
 
 - **Safeguarding and staff:** named moderators and a safeguarding lead appointed by an admin (`/staff`), cases that hold no message text, an AI adviser that can only raise risk, and a human who makes every final decision. See `docs/SAFEGUARDING-POLICY.md`.

@@ -1,0 +1,49 @@
+# Initial staging/pilot deployment. Secrets and final public URLs are entered in Render,
+# never committed. The optional AI service is intentionally not exposed by this blueprint.
+services:
+  - type: web
+    name: desloop-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --no-audit --no-fund && npm run build -w @desloop/api
+    startCommand: npm run start -w @desloop/api
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.3
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: DATA_ENCRYPTION_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: AUTO_MIGRATE
+        value: "true"
+      - key: DB_POOL_SIZE
+        value: "3"
+      - key: DB_CONNECT_TIMEOUT_MS
+        value: "20000"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: STAFF_REQUIRE_MFA
+        value: "true"
+  - type: web
+    name: desloop-web
+    runtime: node
+    plan: free
+    buildCommand: npm ci --no-audit --no-fund && npm run build -w @desloop/web
+    startCommand: cd apps/web && npx next start -H 0.0.0.0 -p ${PORT:-3000}
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.3
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
