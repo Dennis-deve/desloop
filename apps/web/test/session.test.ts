@@ -87,6 +87,84 @@ test('refresh respects sign-out and session changes', async (t) => {
     assert.deepEqual(loadTokens(), { ...refreshedB, role: 'parent' });
   });
 
+  await t.test('waits for the cross-tab lock and does not reuse a token rotated by another tab', async () => {
+    saveTokens(a);
+    const release = deferred<void>();
+    const original = Object.getOwnPropertyDescriptor(globalThis.navigator, 'locks');
+    let lockName = '';
+    let calls = 0;
+    Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, value: {
+      async request(name: string, options: { mode: string }, callback: () => Promise<unknown>) {
+        lockName = name;
+        assert.equal(options.mode, 'exclusive');
+        await release.promise;
+        return callback();
+      },
+    }});
+    try {
+      globalThis.fetch = (async () => { calls++; return Response.json(renewed); }) as typeof fetch;
+      const token = getAccessToken();
+      assert.equal(calls, 0);
+      data.set('desloop.session', JSON.stringify({ ...renewed, role: 'student' }));
+      release.resolve();
+      assert.equal(await token, '');
+      assert.equal(calls, 0);
+      assert.equal(lockName, 'desloop-session-refresh-v1');
+      assert.equal(loadTokens()?.accessToken, renewed.accessToken);
+    } finally {
+      if (original) Object.defineProperty(globalThis.navigator, 'locks', original);
+      else Reflect.deleteProperty(globalThis.navigator, 'locks');
+    }
+  });
+
+  await t.test('refreshes normally under the lock when the session is unchanged', async () => {
+    saveTokens(a);
+    const original = Object.getOwnPropertyDescriptor(globalThis.navigator, 'locks');
+    let released = false;
+    Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, value: {
+      async request(_name: string, _options: unknown, callback: () => Promise<unknown>) {
+        try { return await callback(); } finally { released = true; }
+      },
+    }});
+    try {
+      globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+        assert.ok(init?.signal, 'refresh requests have a timeout');
+        return Response.json(renewed);
+      }) as typeof fetch;
+      assert.equal(await getAccessToken(), renewed.accessToken);
+      assert.equal(released, true);
+      assert.equal(loadTokens()?.refreshToken, renewed.refreshToken);
+    } finally {
+      if (original) Object.defineProperty(globalThis.navigator, 'locks', original);
+      else Reflect.deleteProperty(globalThis.navigator, 'locks');
+    }
+  });
+
+  await t.test('rechecks sign-out while waiting for the cross-tab lock', async () => {
+    saveTokens(a);
+    const release = deferred<void>();
+    const original = Object.getOwnPropertyDescriptor(globalThis.navigator, 'locks');
+    let calls = 0;
+    Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, value: {
+      async request(_name: string, _options: unknown, callback: () => Promise<unknown>) {
+        await release.promise;
+        return callback();
+      },
+    }});
+    try {
+      globalThis.fetch = (async () => { calls++; return Response.json(renewed); }) as typeof fetch;
+      const token = getAccessToken();
+      logout();
+      release.resolve();
+      assert.equal(await token, '');
+      assert.equal(calls, 0);
+      assert.equal(loadTokens(), null);
+    } finally {
+      if (original) Object.defineProperty(globalThis.navigator, 'locks', original);
+      else Reflect.deleteProperty(globalThis.navigator, 'locks');
+    }
+  });
+
   await t.test('detects a different session written by another tab', async () => {
     saveTokens(a);
     const response = deferred<Response>();

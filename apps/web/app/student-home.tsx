@@ -32,7 +32,6 @@ import { useModules } from '../lib/modules';
 type Progress = { furthestStep: number; completed: boolean };
 
 export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
-  const [signedIn, setSignedIn] = useState(true);
   const [ready, setReady] = useState(true);
   const [online, setOnline] = useState(true);
   const [pending, setPending] = useState(0);
@@ -82,9 +81,9 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
         const r = await c.trySync();
         setStatus(r.ok ? 'Saved to your account' : 'Saved on this device. Will sync when online.');
       } catch {
-        setStatus('Please sign in again to sync.');
-        setSignedIn(false);
-        logout();
+        // Do not clear a session here: it may have been replaced by another tab while
+        // this sync was waiting, and storage or server errors are not proof of logout.
+        setStatus('Could not sync. Try again, or sign out and sign in again.');
       }
       await refresh(c);
     },
@@ -96,11 +95,6 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
   }, []);
 
   useEffect(() => {
-    if (!signedIn) onSignOut(); // the sync engine signed us out (refresh token no longer valid)
-  }, [signedIn, onSignOut]);
-
-  useEffect(() => {
-    if (!signedIn) return;
     let live = true;
     (async () => {
       const c = await getSyncClient();
@@ -122,7 +116,7 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
       }
     })();
     return () => { live = false; };
-  }, [signedIn, refresh, syncNow]);
+  }, [refresh, syncNow]);
 
   useEffect(() => {
     const on = () => { setOnline(true); if (client) void syncNow(client); };
@@ -133,7 +127,6 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
   }, [client, syncNow]);
 
   if (!ready) return null;
-  if (!signedIn) return null;
 
   const band: Band = isBand(ageBand) ? ageBand : '7-12';
   const on = (key: string) => mods.has(key);
