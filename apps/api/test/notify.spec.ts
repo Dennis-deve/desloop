@@ -30,3 +30,28 @@ describe('nudge rules', () => {
     expect(inQuietHours(5, 5, 5)).toBe(false);
   });
 });
+
+import { firstWeek } from '../src/notify/first-week.logic';
+describe('first week', () => {
+  const fresh = { adult: false, ageDays: 0, lessonsDone: 0, learnDays: 0, projects: 0, remindersOn: false, shareOn: false };
+  it('starts with the first lesson and moves on as things are done', () => {
+    expect(firstWeek(fresh).next!.key).toBe('lesson');
+    expect(firstWeek({ ...fresh, lessonsDone: 1 }).next!.key).toBe('project');
+    expect(firstWeek({ ...fresh, lessonsDone: 1, projects: 1, learnDays: 2 }).next!.key).toBe('reminders');
+  });
+  it('differs for adults and stops after two weeks or when done', () => {
+    expect(firstWeek({ ...fresh, adult: true }).steps.map((s) => s.key)).toContain('share');
+    expect(firstWeek(fresh).steps.map((s) => s.key)).toContain('three-days');
+    expect(firstWeek({ ...fresh, ageDays: 15 }).active).toBe(false);
+    const done = firstWeek({ ...fresh, lessonsDone: 3, projects: 1, learnDays: 3, remindersOn: true });
+    expect(done.active).toBe(false); expect(done.doneCount).toBe(6);
+  });
+  it('adds one gentle nudge for the next step in the first seven days, never guilt', () => {
+    const base = { name: 'Amina', adult: false, streak: 0, learnedToday: false, daysSinceLast: 0, doneThisWeek: 0, nextTitle: null, build: null, localHour: 16, locked: null } as const;
+    const n = nudgesFor({ ...base, firstWeekNext: { title: 'Make your first project', hint: 'Build something in a lesson practical.' } });
+    expect(n[0].kind).toBe('firstweek'); expect(n[0].title).toMatch(/first project/);
+    expect(`${n[0].title} ${n[0].body}`).not.toMatch(/lose|miss out|fail|behind|last chance/i);
+    expect(nudgesFor({ ...base, learnedToday: true, firstWeekNext: { title: 'x', hint: 'y' } })).toHaveLength(0);
+    expect(nudgesFor({ ...base })).toHaveLength(0);
+  });
+});

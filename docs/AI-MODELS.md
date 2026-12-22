@@ -8,6 +8,9 @@ The AI service talks to any **OpenAI-compatible** API. Up to three models are se
 | secondary | `AI_SECONDARY_*` | fallback, or cheap-first for easy questions |
 | local | `AI_LOCAL_*` | your own model later (Ollama/vLLM) |
 
+## A separate model for the Course builder
+Set `AI_STUDIO_BASE_URL`, `AI_STUDIO_MODEL`, `AI_STUDIO_API_KEY` (and optionally `AI_STUDIO2_*` as its fallback) on `desloop-ai`. Only the Course builder and lesson designer use it, so it can be a larger or training-allowed free model while learner chats stay on providers that do not train on prompts. With none set, the builder reuses the learner models. It has its own daily cap (`AI_STUDIO_DAILY_CAP`, default 2000), because writing a whole course makes many calls. `/health` lists both sets of providers.
+
 ## Free options that fit (check each site's current limits; they change often)
 - **Groq** `https://api.groq.com/openai/v1`, model such as `openai/gpt-oss-120b` or `llama-3.3-70b-versatile`. Fast, no card.
 - **OpenRouter** `https://openrouter.ai/api/v1`, any model ending `:free`. Only about 50 requests a day unless you ever top up $10.

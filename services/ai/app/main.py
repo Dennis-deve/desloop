@@ -17,20 +17,34 @@ from .retrieval import KnowledgeBase
 from .validate import validate as validate_reply
 
 
-def build_gateway() -> Gateway:
-    providers = []
-    for prefix, name in (("PRIMARY", "primary"), ("SECONDARY", "secondary"), ("LOCAL", "local")):
+def _providers(prefixes) -> list:
+    out = []
+    for prefix, name in prefixes:
         base = os.getenv(f"AI_{prefix}_BASE_URL")
         model = os.getenv(f"AI_{prefix}_MODEL")
         if base and model:
-            providers.append(OpenAICompatibleProvider(name, base, model, os.getenv(f"AI_{prefix}_API_KEY", "")))
+            out.append(OpenAICompatibleProvider(name, base, model, os.getenv(f"AI_{prefix}_API_KEY", "")))
+    return out
+
+
+def build_gateway() -> Gateway:
+    providers = _providers((("PRIMARY", "primary"), ("SECONDARY", "secondary"), ("LOCAL", "local")))
     return Gateway(providers=providers, system_prompt=MENTOR_PROMPT, daily_cap=int(os.getenv("AI_DAILY_CAP", "60")),
                    routing=os.getenv("AI_ROUTING", "strong-first"))
+
+
+def build_studio_gateway(learner: Gateway) -> Gateway:
+    """The gateway for the course builder. It never sees learner chats, so it may use a different (even training-allowed) free model
+    through AI_STUDIO_* and AI_STUDIO2_*. With none set it reuses the learner models. It has its own, much larger daily cap
+    because writing a course makes many calls."""
+    providers = _providers((("STUDIO", "studio"), ("STUDIO2", "studio2"))) or list(learner.providers)
+    return Gateway(providers=providers, system_prompt=MENTOR_PROMPT, daily_cap=int(os.getenv("AI_STUDIO_DAILY_CAP", "2000")), routing="strong-first")
 
 
 app = FastAPI(title="desloop AI service", version="0.2.0")
 gateway = build_gateway()
 kb = KnowledgeBase()
+studio_gateway = build_studio_gateway(gateway)
 graph = build_graph(gateway, kb)
 
 
@@ -57,7 +71,7 @@ def _check_key(key: str | None) -> None:
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "providers": [p.name for p in gateway.providers], "queued": len(gateway.queue)}
+    return {"status": "ok", "providers": [p.name for p in gateway.providers], "studio_providers": [p.name for p in studio_gateway.providers], "queued": len(gateway.queue)}
 
 
 @app.post("/mentor/ask")
@@ -80,7 +94,7 @@ async def studio_draft(body: DraftIn, x_service_key: str | None = Header(default
     """Drafts a lesson for human review. Never publishes anything."""
     _check_key(x_service_key)
     try:
-        lesson, source = await design_lesson(gateway, body.track, body.topic, body.age_band, body.outline)
+        lesson, source = await design_lesson(studio_gateway, body.track, body.topic, body.age_band, body.outline)
     except DesignerUnavailable as err:
         raise HTTPException(status_code=503, detail=str(err))
     except DesignerInvalid as err:
@@ -209,7 +223,7 @@ async def studio_prompt(body: PromptIn, x_service_key: str | None = Header(defau
 async def studio_plan(body: BriefIn, x_service_key: str | None = Header(default=None)):
     _check_key(x_service_key)
     try:
-        plan, source = await plan_course(gateway, body.brief(), [t.model_dump() for t in body.tools])
+        plan, source = await plan_course(studio_gateway, body.brief(), [t.model_dump() for t in body.tools])
     except DesignerUnavailable as err:
         raise HTTPException(status_code=503, detail=str(err))
     except DesignerInvalid as err:
@@ -224,7 +238,7 @@ async def studio_lesson(body: BriefIn, x_service_key: str | None = Header(defaul
     if not body.track or not body.lesson_title:
         raise HTTPException(status_code=422, detail="track and lesson_title are required")
     try:
-        lesson, source, report = await write_lesson(gateway, body.brief(), [t.model_dump() for t in body.tools])
+        lesson, source, report = await write_lesson(studio_gateway, body.brief(), [t.model_dump() for t in body.tools])
     except DesignerUnavailable as err:
         raise HTTPException(status_code=503, detail=str(err))
     except DesignerInvalid as err:

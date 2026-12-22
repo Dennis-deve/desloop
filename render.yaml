@@ -87,3 +87,10 @@ services:
         sync: false
       - key: AI_DAILY_CAP
         value: "40"
+      # Optional: a separate model just for the Course builder (it never sees learner chats).
+      - key: AI_STUDIO_BASE_URL
+        sync: false
+      - key: AI_STUDIO_MODEL
+        sync: false
+      - key: AI_STUDIO_API_KEY
+        sync: false

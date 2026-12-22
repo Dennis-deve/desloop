@@ -10,7 +10,7 @@ export type Step =
   | { type: 'practical'; title: string; brief: string; options: PracticalOption[]; why: string };
 export interface PracticalOption { tool: string; steps: string[]; deliverable: string; mustContain?: string[]; starter?: string }
 
-export interface CatalogEntry { id: string; title: string; track: string; order: number; minutes: number; stepCount: number; etag: string; course?: string; locked?: string | null }
+export interface CatalogEntry { id: string; title: string; track: string; order: number; minutes: number; stepCount: number; etag: string; course?: string; locked?: string | null; hasPractical?: boolean }
 export interface Catalog { contentVersion: number; lessons: CatalogEntry[] }
 export interface Lesson { id: string; title: string; track: string; realLife: RealLife; steps: Step[] }
 

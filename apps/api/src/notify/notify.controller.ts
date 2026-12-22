@@ -9,6 +9,7 @@ import { prefsSchema, subscribeSchema, unsubscribeSchema } from './notify.schema
 export class NotifyController {
   constructor(private readonly n: NotifyService) {}
 
+  @Roles('student') @Get('first-week') firstWeek(@CurrentUser() u: AuthUser) { return this.n.firstWeekState(u.id); }
   @Get('config') config() { return this.n.config(); }
   @HttpCode(200) @Post('subscribe') sub(@CurrentUser() u: AuthUser, @Body(new ZodPipe(subscribeSchema)) d: any) { return this.n.subscribe(u.id, d); }
   @HttpCode(200) @Post('unsubscribe') unsub(@CurrentUser() u: AuthUser, @Body(new ZodPipe(unsubscribeSchema)) d: { endpoint: string }) { return this.n.unsubscribe(u.id, d.endpoint); }

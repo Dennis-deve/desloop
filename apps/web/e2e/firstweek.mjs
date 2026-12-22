@@ -1,0 +1,28 @@
+// A new learner sees the first-week card and tour. Usage: node e2e/firstweek.mjs <fresh-adult-email>
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const email = process.argv[2];
+const check = (c, m) => { if (!c) { console.error('FAIL:', m); process.exit(1); } console.log('ok  ', m); };
+const browser = await chromium.launch();
+const page = await (await browser.newContext()).newPage();
+await page.goto('http://localhost:3000/signup');
+await page.selectOption('[data-testid=role-select]', 'adult_learner');
+await page.fill('label:has-text("Your name") input', 'Esi Owusu');
+await page.fill('input[type=email]', email);
+await page.fill('input[autocomplete=new-password]', 'correct-horse-battery');
+await page.check('[data-testid=confirm-adult]');
+await page.click('button:has-text("Create account")');
+await page.waitForSelector('[data-testid=first-week]', { timeout: 20000 });
+check((await page.textContent('[data-testid=first-week]')).includes('0 of 6 done'), 'the first-week card shows 0 of 6');
+await page.waitForSelector('[data-testid=tour]');
+check((await page.textContent('[data-testid=tour]')).includes('Lessons'), 'the tour opens on first visit');
+await page.click('[data-testid=tour-next]'); await page.click('[data-testid=tour-next]'); await page.click('[data-testid=tour-next]');
+await page.click('[data-testid=tour-done]');
+check(await page.locator('[data-testid=tour]').count() === 0, 'the tour closes');
+await page.reload(); await page.waitForSelector('[data-testid=first-week]');
+check(await page.locator('[data-testid=tour]').count() === 0, 'the tour does not come back after it is finished');
+check(await page.locator('[data-testid=fw-share]').count() === 1, 'adults get the share step');
+await page.click('[data-testid=fw-start]');
+await page.waitForURL(/\/learn\/lesson\//);
+check(true, 'the button opens a lesson');
+await browser.close();

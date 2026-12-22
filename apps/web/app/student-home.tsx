@@ -25,6 +25,7 @@ import { warmPythonRuntime } from '../lib/runner';
 import { Loop } from './mascot';
 import { localDay, saveNudgeState } from '../lib/nudge-state';
 import { PathPanel } from './path-panel';
+import { FirstWeek } from './first-week';
 import { Logo } from './logo';
 import { Achievements } from './achievements';
 import { useModules } from '../lib/modules';
@@ -187,6 +188,12 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
       {saved !== null && saved >= catalog.filter((l) => !l.locked).length && <p data-testid="offline-ready" className="msg ok">All lessons are saved for offline use.</p>}
       {pyReady && <p data-testid="python-ready" className="msg ok">Python is saved for offline use.</p>}
 
+      <FirstWeek adult={adult} onStartLesson={(wantsProject) => {
+        // The project step opens the first open lesson that has a practical; otherwise the next lesson in order.
+        const open = catalog.filter((l) => !l.locked);
+        const next = (wantsProject ? open.find((l) => l.hasPractical) : undefined) ?? open.find((l) => !progress[l.id]?.completed) ?? open[0];
+        if (next) go(`lesson/${next.id}`);
+      }} />
       <PathPanel adult={adult} onChanged={() => { void getCatalog().then((c) => { catalogRef.current = c.lessons; setCatalog(c.lessons); }).catch(() => undefined); }} />
       {mods.has('gamification') && <Achievements />}
       {mods.has('competitions') && <Challenges />}
