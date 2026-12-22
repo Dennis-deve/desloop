@@ -1,5 +1,5 @@
 /* desloop service worker: lets the app shell and visited pages open with no connection. */
-const VERSION = 'v7';
+const VERSION = 'v6';
 const SHELL = `desloop-shell-${VERSION}`;
 const PAGES = `desloop-pages-${VERSION}`;
 
@@ -11,11 +11,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      // Only remove obsolete caches owned by this worker. Lesson content and other
-      // application caches must survive a worker update so offline learning still works.
-      .then((keys) => Promise.all(keys.filter((k) =>
-        (k.startsWith('desloop-shell-') && k !== SHELL) || (k.startsWith('desloop-pages-') && k !== PAGES),
-      ).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => ![SHELL, PAGES, 'desloop-nudge'].includes(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

@@ -5,7 +5,7 @@ import { Msg, errText } from './ui-bits';
 import { useModules } from '../lib/modules';
 import { useT } from './use-t';
 
-interface Tool { key: string; name: string; category: string; url: string; summary: string; note?: string }
+export interface Tool { key: string; name: string; category: string; url: string; summary: string; note?: string; guide?: string[]; newProjectUrl?: string; shareHint?: string }
 const CAT: Record<string, string> = { code: '💻 Code', game: '🎮 Games', ai: '🤖 AI', robotics: '🦾 Robotics', security: '🛡️ Security practice', learn: '📚 Learn' };
 
 export function ToolsPanel() {
@@ -29,7 +29,8 @@ export function ToolsPanel() {
                 <h4 style={{ margin: 0 }}>{t.name}</h4>
                 <p>{t.summary}</p>
                 {t.note && <p className="note">{t.note}</p>}
-                <a className="btn-link ghost small" href={t.url} target="_blank" rel="noopener noreferrer">Open ↗</a>
+                {t.guide && <details><summary>How to use it</summary><ol>{t.guide.map((g, i) => <li key={i}>{g}</li>)}</ol>{t.shareHint && <p className="note">{t.shareHint}</p>}</details>}
+                <a className="btn-link ghost small" href={t.newProjectUrl ?? t.url} target="_blank" rel="noopener noreferrer">{t.newProjectUrl ? 'Start a new project ↗' : 'Open ↗'}</a>
               </article>
             ))}
           </div>

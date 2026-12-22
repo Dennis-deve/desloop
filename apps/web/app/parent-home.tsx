@@ -4,6 +4,7 @@ import { api, ApiError } from '../lib/api';
 import { loadTokens } from '../lib/session';
 import { Header, Notice, Section, inputStyle } from './shell';
 import { BillingSection } from './billing-section';
+import { ParentProjects } from './projects-panel';
 import { GrowLinks, SocialConsent } from './review-panel';
 import { useModules } from '../lib/modules';
 
@@ -37,6 +38,7 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
       {children === null && !error && <p>Loading…</p>}
       {children?.length === 0 && <p>You have not added a child yet. Add one below so they can sign in and learn.</p>}
       {children?.map((c) => <ChildCard key={c.id} child={c} schools={mods.has('schools')} onChanged={load} setOk={setOk} setError={setError} />)}
+      {mods.has('integrations') && <ParentProjects />}
       <SocialConsent />
       <GrowLinks />
       <AddChild onAdded={async (m) => { setOk(m); await load(); }} setError={setError} />

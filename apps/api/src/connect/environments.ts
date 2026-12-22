@@ -1,7 +1,10 @@
+import { GUIDES } from './tool-guides';
 export type Band = '7-12' | '13-17' | 'adult';
 export interface Tool {
   key: string; name: string; category: 'code' | 'game' | 'ai' | 'robotics' | 'security' | 'learn';
   url: string; summary: string; bands: Band[]; note?: string;
+  /** Filled in from tool-guides.ts: how to use it, and where a new project starts. */
+  newProjectUrl?: string; guide?: string[]; shareHint?: string; canShare?: boolean;
 }
 const KIDS: Band[] = ['7-12', '13-17', 'adult'], TEENS: Band[] = ['13-17', 'adult'], ADULT: Band[] = ['adult'];
 
@@ -9,7 +12,7 @@ const KIDS: Band[] = ['7-12', '13-17', 'adult'], TEENS: Band[] = ['13-17', 'adul
  * Outside tools we point learners to. They open in a new tab and are not run by desloop.
  * Age rules follow each site's own terms; security practice sites are for adults only, and only against targets the site provides.
  */
-export const TOOLS: Tool[] = [
+const BASE: Tool[] = [
   { key: 'vscode-web', name: 'VS Code for the Web', category: 'code', url: 'https://vscode.dev', summary: 'A full code editor in the browser. No install.', bands: TEENS },
   { key: 'github', name: 'GitHub', category: 'code', url: 'https://github.com', summary: 'Keep your projects safe and show them to the world. Use "Save to GitHub" on this page.', bands: TEENS, note: 'GitHub requires users to be 13 or older.' },
   { key: 'codespaces', name: 'GitHub Codespaces', category: 'code', url: 'https://github.com/codespaces', summary: 'A coding computer in the cloud, with free hours each month.', bands: ADULT },
@@ -34,5 +37,8 @@ export const TOOLS: Tool[] = [
   { key: 'hackthebox', name: 'Hack The Box Academy', category: 'security', url: 'https://academy.hackthebox.com', summary: 'Structured security courses with provided labs.', bands: ADULT, note: 'Practise only on the machines the site gives you.' },
   { key: 'overthewire', name: 'OverTheWire wargames', category: 'security', url: 'https://overthewire.org/wargames/', summary: 'Learn command-line security one level at a time.', bands: ADULT },
 ];
+
+export const TOOLS: Tool[] = BASE.map((t) => { const g = GUIDES[t.key]; return g ? { ...t, newProjectUrl: g.newProjectUrl, guide: g.guide, shareHint: g.shareHint, canShare: !!g.link } : t; });
+export const toolByKey = (k: string) => TOOLS.find((t) => t.key === k);
 
 export function toolsFor(band: Band): Tool[] { return TOOLS.filter((t) => t.bands.includes(band)); }

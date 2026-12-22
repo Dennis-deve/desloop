@@ -2,12 +2,10 @@
 import { AccountLinks } from './account-links';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import type { ConflictNotice, RejectedChange, SyncClient } from '@desloop/sync-client';
-import { describeConflict, describeSync } from '../lib/sync-status';
+import type { SyncClient } from '@desloop/sync-client';
 import { getSyncClient } from '../lib/sync';
 import { downloadAll, getCatalog, type CatalogEntry } from '../lib/content';
-import { loadTokens, logout, SESSION_STORAGE_KEY } from '../lib/session';
-import { cachedAccountAge, refreshAccountAge } from '../lib/account-age';
+import { logout } from '../lib/session';
 import { api } from '../lib/api';
 import { LessonPlayer } from './lesson-player';
 import { CodingLab } from './coding-lab';
@@ -34,12 +32,11 @@ import { useModules } from '../lib/modules';
 type Progress = { furthestStep: number; completed: boolean };
 
 export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
+  const [signedIn, setSignedIn] = useState(true);
   const [ready, setReady] = useState(true);
   const [online, setOnline] = useState(true);
   const [pending, setPending] = useState(0);
   const [status, setStatus] = useState('');
-  const [conflicts, setConflicts] = useState<ConflictNotice[]>([]);
-  const [rejected, setRejected] = useState<RejectedChange[]>([]);
   const [progress, setProgress] = useState<Record<string, Progress>>({});
   const [client, setClient] = useState<SyncClient | null>(null);
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
@@ -62,27 +59,8 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
   const open = view === 'lesson' ? (slug[1] ?? null) : null;
   const go = (v: string) => router.push(`/learn/${v}`);
   const exit = () => router.push('/learn');
-  const [ageBand, setAgeBand] = useState<Band | null>(null);
-  useEffect(() => {
-    let live = true;
-    let generation = 0;
-    let storage: Storage | null = null;
-    try { storage = window.localStorage; } catch { /* unavailable storage falls back to youngest */ }
-    const currentToken = () => loadTokens()?.accessToken ?? '';
-    const update = () => {
-      const ticket = ++generation;
-      const token = currentToken();
-      setAgeBand(cachedAccountAge(token, storage));
-      void refreshAccountAge(token, currentToken, () => api('GET', '/auth/me'),
-        () => live && generation === ticket, storage, setAgeBand);
-    };
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === SESSION_STORAGE_KEY || event.key === null) update();
-    };
-    update();
-    window.addEventListener('storage', onStorage);
-    return () => { live = false; window.removeEventListener('storage', onStorage); };
-  }, []);
+  const [ageBand, setAgeBand] = useState<string | null>(() => { try { return localStorage.getItem('desloop.ageBand'); } catch { return null; } });
+  useEffect(() => { api<{ ageBand?: string | null }>('GET', '/auth/me').then((m) => { setAgeBand(m.ageBand ?? null); try { localStorage.setItem('desloop.ageBand', m.ageBand ?? ''); } catch { /* ignore */ } }).catch(() => {}); }, []);
   const adult = ageBand === 'adult';
   useEffect(() => { document.body.classList.toggle('adult', adult); return () => document.body.classList.remove('adult'); }, [adult]);
   const [pyReady, setPyReady] = useState(false);
@@ -95,26 +73,20 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
       if (p) next[l.id] = { furthestStep: p.furthestStep, completed: p.completed };
     }
     setProgress(next);
-    const count = await c.pendingCount();
-    setPending(count);
-    setRejected(await c.rejectedChanges());
-    setConflicts(await c.conflictNotices());
-    return count;
+    setPending(await c.pendingCount());
   }, []);
 
   const syncNow = useCallback(
     async (c: SyncClient) => {
       try {
         const r = await c.trySync();
-        const count = await refresh(c);
-        const message = describeSync(r, count);
-        setStatus(message.status);
+        setStatus(r.ok ? 'Saved to your account' : 'Saved on this device. Will sync when online.');
       } catch {
-        // Do not clear a session here: it may have been replaced by another tab while
-        // this sync was waiting, and storage or server errors are not proof of logout.
-        setStatus('Could not sync. Try again, or sign out and sign in again.');
-        try { await refresh(c); } catch { /* local storage may also be unavailable */ }
+        setStatus('Please sign in again to sync.');
+        setSignedIn(false);
+        logout();
       }
+      await refresh(c);
     },
     [refresh],
   );
@@ -124,6 +96,11 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
   }, []);
 
   useEffect(() => {
+    if (!signedIn) onSignOut(); // the sync engine signed us out (refresh token no longer valid)
+  }, [signedIn, onSignOut]);
+
+  useEffect(() => {
+    if (!signedIn) return;
     let live = true;
     (async () => {
       const c = await getSyncClient();
@@ -145,7 +122,7 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
       }
     })();
     return () => { live = false; };
-  }, [refresh, syncNow]);
+  }, [signedIn, refresh, syncNow]);
 
   useEffect(() => {
     const on = () => { setOnline(true); if (client) void syncNow(client); };
@@ -156,6 +133,7 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
   }, [client, syncNow]);
 
   if (!ready) return null;
+  if (!signedIn) return null;
 
   const band: Band = isBand(ageBand) ? ageBand : '7-12';
   const on = (key: string) => mods.has(key);
@@ -168,7 +146,7 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
   const extraLab = EXTRA_LABS.find((l) => l.key === view && on(l.key) && allowed(l.min, ageBand));
   if (extraLab) return <>{extraLab.render({ client: client ?? null, band, onExit: exit })}</>;
   if (view === 'creator' && client && on('creator-studio')) return <CreatorStudio client={client} onExit={exit} adult={adult} />;
-  if (view === 'careers' && client && on('careers') && allowed('13-17', ageBand)) return <Careers client={client} onExit={exit} adult={adult} />;
+  if (view === 'careers' && client && on('careers')) return <Careers client={client} onExit={exit} adult={adult} />;
   if (view === 'design' && client && on('design-studio')) return <DesignStudio client={client} onExit={exit} />;
   if (view === 'network' && on('network-sim')) return <NetworkLab onExit={exit} />;
   if (view === 'ml' && on('ml-lab')) return <MlLab onExit={exit} />;
@@ -206,29 +184,6 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
         {online ? 'Online' : 'Offline'} · {pending} change{pending === 1 ? '' : 's'} waiting to sync
         {status ? ` · ${status}` : ''}
       </p>
-      {online && client && <button className="ghost small" onClick={() => { void syncNow(client); }}>Sync now</button>}
-      {conflicts.length > 0 && <div className="msg info" role="alert">
-        <p>Project sync conflicts need review. Mark each one reviewed only after checking your work.</p>
-        <ul>{conflicts.map((notice) => <li key={notice.changeId}>
-          <p>{describeConflict(notice)}</p>
-          <p>Project ID: {notice.id}{notice.conflictId ? ` · Copy ID: ${notice.conflictId}` : ''} · {notice.at}</p>
-          <button className="ghost small" onClick={async () => {
-            if (!client) return;
-            try { await client.dismissConflictNotices([notice.changeId]); await refresh(client); }
-            catch { setStatus('Could not update the notice. Try again.'); }
-          }}>Mark reviewed</button>
-        </li>)}</ul>
-      </div>}
-      {rejected.length > 0 && <details className="msg info">
-        <summary>Previous rejected sync changes ({rejected.length})</summary>
-        <p>These were removed from the waiting queue when the server rejected them. Check your work; later syncs may have succeeded.</p>
-        <ul>{rejected.slice(-5).reverse().map((item, index) => <li key={`${item.changeId ?? item.id}-${index}`}>
-          {item.entity.replace('_', ' ')} · {item.reason} · {item.at} · ID: {item.id}
-        </li>)}</ul>
-        {rejected.length > 5 && <p>Showing the 5 most recent recorded rejections.</p>}
-      </details>}
-      {!mods.known && <p className="msg info" role="status">Connect to check which extra activities are available for this account. You can still try opening your saved lessons.</p>}
-      <p className="msg info">Sharing a device? Use a separate browser profile for each account. Signing out does not remove saved work from this device.</p>
       {saved !== null && saved >= catalog.filter((l) => !l.locked).length && <p data-testid="offline-ready" className="msg ok">All lessons are saved for offline use.</p>}
       {pyReady && <p data-testid="python-ready" className="msg ok">Python is saved for offline use.</p>}
 
@@ -243,7 +198,7 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
         {on('robotics') && <button onClick={() => go('robotics')} data-testid="open-robotics">🤖 Robotics lab</button>}
         {EXTRA_LABS.filter((l) => on(l.key) && allowed(l.min, ageBand)).map((l) => <button key={l.key} onClick={() => go(l.key)} data-testid={`open-${l.key}`} disabled={!client && ['mobile-studio', 'startup-studio', 'product-studio'].includes(l.key)}>{l.emoji} {l.name}</button>)}
         {on('creator-studio') && <button onClick={() => go('creator')} data-testid="open-creator" disabled={!client}>✍️ Creator studio</button>}
-        {on('careers') && allowed('13-17', ageBand) && <button onClick={() => go('careers')} data-testid="open-careers" disabled={!client}>💼 Careers</button>}
+        {on('careers') && (ageBand === '13-17' || adult) && <button onClick={() => go('careers')} data-testid="open-careers" disabled={!client}>💼 Careers</button>}
         {on('design-studio') && <button onClick={() => go('design')} data-testid="open-design" disabled={!client}>🎨 Design studio</button>}
         {on('network-sim') && <button onClick={() => go('network')} data-testid="open-network">🌐 Network lab</button>}
         {on('ml-lab') && <button onClick={() => go('ml')} data-testid="open-ml">🧠 ML lab</button>}

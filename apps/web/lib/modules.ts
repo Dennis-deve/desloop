@@ -1,64 +1,40 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { API_URL, getAccessToken, loadTokens, SESSION_STORAGE_KEY } from './session';
-import { cachedAccountModules, clearAccountModuleCaches, defaultModules, moduleCacheName, refreshAccountModules } from './account-modules';
+import { api } from './api';
+import { loadTokens } from './session';
 
 export interface ModuleInfo { key: string; name: string; group: string; description: string }
-const INVALIDATED = 'desloop-modules-invalidated';
-const INVALIDATION_KEY = 'desloop.modules.invalidation.v1';
 
-/** Module visibility is a UI hint only; the API enforces its own access and module rules. */
+const KEY = 'desloop.modules';
+// Before the first answer from the server (or on a brand new offline device) every built branch is assumed on,
+// so a learner is never locked out of what they already use.
+const BUILT = ['learn', 'code-studio', 'web-builder', 'ai-studio', 'game-studio', 'robotics', 'data-lab', 'competitions', 'ml-lab', 'network-sim', 'design-studio', 'careers', 'creator-studio', 'cyber-range', 'iot-lab', 'mobile-studio', 'cloud-lab', 'devops-lab', 'product-studio', 'startup-studio', 'blockchain-lab', 'xr-studio', 'simulation-lab', 'ai-mentor', 'gamification', 'parents', 'schools', 'billing'];
+
+function cached(): string[] | null {
+  try {
+    const raw = localStorage.getItem(KEY);
+    return raw ? (JSON.parse(raw) as string[]) : null;
+  } catch { return null; }
+}
+
+/** Which branches are on for this user. Remembered on the device, so it works offline. */
 export function useModules() {
-  const [state, setState] = useState<{ keys: string[]; known: boolean }>({ keys: [], known: false });
+  const [keys, setKeys] = useState<string[]>(() => cached() ?? BUILT);
   useEffect(() => {
+    if (!loadTokens()) return;
     let live = true;
-    let generation = 0;
-    let storage: Storage | null = null;
-    try { storage = window.localStorage; } catch { /* unavailable storage */ }
-    const currentToken = () => loadTokens()?.accessToken ?? '';
-    const update = () => {
-      const ticket = ++generation;
-      const initial = currentToken();
-      const scope = moduleCacheName(initial);
-      const cached = cachedAccountModules(initial, storage);
-      setState({ keys: cached ?? defaultModules(initial), known: cached !== null });
-      if (!scope) return;
-      void (async () => {
-        const token = await getAccessToken();
-        if (!live || generation !== ticket) return;
-        if (moduleCacheName(currentToken()) !== scope) { update(); return; }
-        if (moduleCacheName(token) !== scope) return;
-        await refreshAccountModules(token, currentToken,
-          (accessToken) => fetch(`${API_URL}/modules`, {
-            headers: { authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10_000),
-          }),
-          () => live && generation === ticket, storage,
-          (keys, known) => setState({ keys, known }));
-      })().catch(() => { /* offline: retain this account's last-known cache */ });
-    };
-    const onStorage = (event: StorageEvent) => {
-      const currentCache = moduleCacheName(currentToken());
-      if (event.key === SESSION_STORAGE_KEY || event.key === INVALIDATION_KEY || event.key === null ||
-          (event.key === currentCache && event.newValue === null)) update();
-    };
-    update();
-    window.addEventListener('storage', onStorage);
-    window.addEventListener(INVALIDATED, update);
-    return () => {
-      live = false;
-      window.removeEventListener('storage', onStorage);
-      window.removeEventListener(INVALIDATED, update);
-    };
+    api<ModuleInfo[]>('GET', '/modules')
+      .then((list) => {
+        const k = list.map((m) => m.key);
+        try { localStorage.setItem(KEY, JSON.stringify(k)); } catch { /* storage unavailable */ }
+        if (live) setKeys(k);
+      })
+      .catch(() => { /* offline or busy: keep what we remembered */ });
+    return () => { live = false; };
   }, []);
-  return { has: (key: string) => state.keys.includes(key), keys: state.keys, known: state.known };
+  return { has: (key: string) => keys.includes(key), keys };
 }
 
 export function clearModuleCache() {
-  try {
-    const storage = window.localStorage;
-    clearAccountModuleCaches(storage);
-    // Notify other tabs even when no cache existed yet and a request is still in flight.
-    storage.setItem(INVALIDATION_KEY, `${Date.now()}-${Math.random()}`);
-  } catch { /* storage unavailable */ }
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(INVALIDATED));
+  try { localStorage.removeItem(KEY); } catch { /* ignore */ }
 }
