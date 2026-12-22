@@ -1,12 +1,13 @@
 import { API_URL, getAccessToken } from './session';
 import { fetchContentJson } from './content-fetch';
 import { openContentCache } from './content-cache';
+import { checkExercise, type ExerciseValidation } from './exercise-check';
 
 export interface RealLife { whatItIs: string; whatItDoes: string; whereUsed: string[]; youCouldBuild: string }
 
 export type Step =
   | { type: 'read'; title: string; body: string; why: string }
-  | { type: 'try'; title: string; instructions: string; starter: string; mustContain: string[]; why: string }
+  | { type: 'try'; title: string; instructions: string; starter: string; mustContain: string[]; validation?: ExerciseValidation; why: string }
   | { type: 'quiz'; question: string; choices: string[]; answer: number; explain: string }
   | { type: 'video'; title: string; url: string; transcript: string; why: string }
   | { type: 'practical'; title: string; brief: string; options: PracticalOption[]; why: string };
@@ -39,6 +40,5 @@ export async function downloadAll(): Promise<number> {
 
 export function stepIsDone(step: Step, code: string): boolean {
   if (step.type !== 'try') return true;
-  const text = code.toLowerCase();
-  return step.mustContain.every((m) => text.includes(m.toLowerCase()));
+  return checkExercise(step.mustContain, code, step.validation).passed;
 }
