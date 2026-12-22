@@ -30,6 +30,8 @@ import { StaffModule } from './staff/staff.module';
 import { StaffGuard } from './staff/staff.guard';
 import { AccountModule } from './account/account.module';
 import { InsightsModule } from './insights/insights.module';
+import { AssistantsModule } from './assistants/assistants.module';
+import { ReportsModule } from './reports/reports.module';
 import { StudioModule } from './studio/studio.module';
 import { SyncModule } from './sync/sync.module';
 
@@ -57,6 +59,8 @@ import { SyncModule } from './sync/sync.module';
     StaffModule, PathModule, NotifyModule, ConnectModule, ProjectsModule, RetentionModule, OlympiadsModule,
     AccountModule,
     InsightsModule,
+    AssistantsModule,
+    ReportsModule,
     GrowModule,
     GamificationModule,
     CompetitionsModule,

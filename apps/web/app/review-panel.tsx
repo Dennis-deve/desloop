@@ -1,4 +1,5 @@
 'use client';
+import { AssistButton } from './founder-tools';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { useModules } from '../lib/modules';
@@ -40,7 +41,8 @@ export function ReviewPanel() {
       <ul data-testid="review-posts">{q.posts.map((p) => (
         <li key={p.id}><b>{p.band}</b> · {p.community}: “{p.body}” {p.reports > 0 && <b>({p.reports} reports: {p.reasons})</b>}{' '}
           <button className="ghost small" onClick={act('POST', `/social/moderation/${p.id}/approve`)} data-testid="post-approve">Approve</button>{' '}
-          <button className="ghost small" onClick={act('POST', `/social/moderation/${p.id}/remove`)} data-testid="post-remove">Remove</button></li>
+          <button className="ghost small" onClick={act('POST', `/social/moderation/${p.id}/remove`)} data-testid="post-remove">Remove</button>{' '}
+          <AssistButton path={`/assist/community/${p.id}`} /></li>
       ))}</ul>
       {q.sellers.length > 0 && <h3>Sellers to verify</h3>}
       <ul>{q.sellers.map((s) => (
@@ -53,7 +55,8 @@ export function ReviewPanel() {
         <li key={l.id}><b>{l.title}</b> by {l.seller}, {l.priceMinor === 0 ? 'free' : `${(l.priceMinor / 100).toFixed(2)}`}, {l.licence}<br /><small>{l.description}</small>
           <details><summary>Files</summary>{Object.entries(l.files as Record<string, string>).map(([n, t]) => <pre key={n} style={{ whiteSpace: 'pre-wrap', maxHeight: 200, overflow: 'auto' }}>{n}{'\n'}{t}</pre>)}</details>
           <button className="ghost small" onClick={act('POST', `/market/review/listings/${l.id}/approve`)} data-testid="listing-approve">Approve</button>{' '}
-          <button className="ghost small" onClick={act('POST', `/market/review/listings/${l.id}/reject`, { note: 'Not approved' })}>Reject</button></li>
+          <button className="ghost small" onClick={act('POST', `/market/review/listings/${l.id}/reject`, { note: 'Not approved' })}>Reject</button>{' '}
+          <AssistButton path={`/assist/listing-review/${l.id}`} /></li>
       ))}</ul>
       {q.mentors.length > 0 && <h3>Mentors to vet</h3>}
       <ul>{q.mentors.map((m) => (

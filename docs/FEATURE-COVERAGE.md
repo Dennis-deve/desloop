@@ -8,7 +8,7 @@ I read all 21 files in "DESLOOP ACADEMY MATERIALS" and checked each software req
 | Teacher / referral commission | 20% (D10, D15, D16) | **10%** | `REFERRAL_PERCENT` |
 | Marketplace fee | 15% (D01), 15 to 20% (D02, D10) | **10%** | `MARKET_FEE_PERCENT` |
 | Plan prices | Starter $5, Professional $12, Premium $20, Family $15 / $25 (D10) | none, you set them | `BILLING_PLANS` |
-| School price | $1,500 / $5,000 / $10,000+ (D10, D15) | billed by you by invoice | not automated |
+| School price | $1,500 / $5,000 / $10,000+ (D10, D15) | billed by you by invoice | **Built**: admin issues numbered invoices from active learner counts at the price you enter (migration 018) |
 
 ## D01 / D02 Product and Build Prompt
 | Requirement | Status | Where / note |
@@ -65,7 +65,7 @@ Child protection, minimum data, encryption, role access, AI logging, human appro
 | Agents: Mentor, Coding Coach, Parent Assistant, Curriculum, Lesson, Project, Assessment | Built (Phase 1 set) |
 | Safeguarding Adviser | Built (rules-v1, human final say) |
 | Career Advisor, School Intelligence (at-risk), Quality Review | Partly. At-risk flags are rules, not an AI agent |
-| Chief of Staff, Strategic Advisor, Recruitment Matching, Marketplace Assistant, Community Manager, Video Production | **Not built.** Founder dashboard shows the numbers; the rest are documented Phase 3 |
+| Chief of Staff, Community Manager, Marketplace Assistant, Recruitment Matching, Video Production | **Built** (suggestions only; a person always decides). Strategic Advisor is not a separate agent |
 | Ollama local fallback | Built (config) |
 | pgvector memory / knowledge base | **Not built.** Tutor answers from the lesson content passed to it; no vector search |
 | Student ID only to AI providers | Built |
@@ -74,13 +74,13 @@ Child protection, minimum data, encryption, role access, AI logging, human appro
 | Whisper, Coqui voice | **Built**, needs your servers (see above) |
 
 ## D08 Data
-Domains, content, assessment, projects, social, payments, AI data: **Built** in migrations 001 to 009. Campuses: **Built**. Retention periods: **Documented, not automated**. Backups and recovery: **Partly** (scripts and settings in `DEPLOY.md`; test a restore). Data warehouse and BI tools (Power BI): **Not built**. Founder, school and parent dashboards: **Built** in the app. GDPR style data export and deletion: **Built**.
+Domains, content, assessment, projects, social, payments, AI data: **Built** in migrations 001 to 009. Campuses: **Built**. Retention periods: **Automated** once `RETENTION_ENABLED=true`. Backups and recovery: **Partly** (scripts and settings in `DEPLOY.md`; test a restore). Data warehouse and BI tools (Power BI): **Not built**. Founder, school and parent dashboards: **Built** in the app. GDPR style data export and deletion: **Built**.
 
 ## D09 Environments
 All 20 are present as practical labs. Where the document names real tools (Monaco, Judge0, Docker, Kali, Metasploit, Godot, Unity, Terraform, Solidity, Unity XR) the lab is a safe simulator or in-browser version, **not the real tool**. Said on the landing page as "Real tools".
 
 ## D10 / D13 / D14 Plans, roadmap, architecture
-Plans, family plans, subscription access control, school onboarding: **Built**. School invoices: **Not automated.** Certification exams with fees: **Not built.** Recruitment placement fees: **Not built.** Sign-in with Google, Microsoft and Apple: **Built** (adults and parents only; each appears when you set its `OIDC_*` keys; tested with signed test tokens, not against the live providers). Email (Resend) and SMS (Africa's Talking): **Built** as a queue with retries, adults and parents only, one a day, off until keys are set. Push notifications: **Built** (web push, needs VAPID keys). Flutter mobile app: **Not built** (installable web app instead). Elasticsearch: **Not built**. Mobile money and cards: **Built** through Paystack. Kubernetes manifests, load balancing, HA: **Written, never run** on a real cluster.
+Plans, family plans, subscription access control, school onboarding: **Built**. School invoices: **Built.** Certification exams with fees: **Not built.** Recruitment placement fees: **Not built.** Sign-in with Google, Microsoft and Apple: **Built** (adults and parents only; each appears when you set its `OIDC_*` keys; tested with signed test tokens, not against the live providers). Email (Resend) and SMS (Africa's Talking): **Built** as a queue with retries, adults and parents only, one a day, off until keys are set. Push notifications: **Built** (web push, needs VAPID keys). Flutter mobile app: **Not built** (installable web app instead). Elasticsearch: **Not built**. Mobile money and cards: **Built** through Paystack. Kubernetes manifests, load balancing, HA: **Written, never run** on a real cluster.
 
 ## Not software
 Company registration, hiring, equity, NDAs, school sales, pilots, funding, marketing, telecom partnership, security classification of internal documents, 180-day plan: **Not software.**
@@ -119,4 +119,9 @@ Built: prompt integrator, planner/author/reviewer agents, course plans, per-less
 Built: first-week checklist card with a 30-second tour (`/notify/first-week`), a matching gentle nudge, a separate model for the Course builder (`AI_STUDIO_*`), `scripts/smoke.mjs` and `docs/STAGING-CHECKLIST.md`.
 
 ## Founder tools and data clean-up
-Built: Chief of Staff brief (`POST /insights/brief`; counts only go to the AI; numbers not in the data are flagged), and a data clean-up job for operational data with preview, daily run (off by default, `RETENTION_ENABLED`), audit trail. **Not automated, needs your lawyer first:** deletion of learner, financial, payout and safeguarding records. Still not built: the other Phase 3 agents (Recruitment Matching, Marketplace Assistant, Community Manager, Video Production), school invoices, certification exam fees, data warehouse.
+Built: Chief of Staff brief (`POST /insights/brief`; counts only go to the AI; numbers not in the data are flagged), and a data clean-up job (preview, daily run, off by default, `RETENTION_ENABLED`, audit trail) that applies the approved periods: audit logs 5 years, short-lived technical data removed. Learner, financial and safeguarding records are not deleted automatically.
+
+
+## Staff assistants, invoices and exports
+Built: `POST /assist/*` suggestions for moderators (community posts, marketplace listings), seller listing help, recruiter shortlists (only learners who chose to be visible; the AI sees headline and skills only), and video-lesson scripts (script only, no video is rendered). School invoices (`/admin/invoices`, printable) and aggregated CSV/JSON data exports (`/admin/exports`, totals only, every export audited).
+Still not built: certification exams with fees. Quiz scores are reported by the learner's device today, so a paid, certified exam needs server-side grading first; Paystack payment can then follow the existing billing pattern.
