@@ -14,6 +14,7 @@ export function lessonText(l: Lesson): string {
     if (s.type === 'read') parts.push(`${s.title}. ${s.body} ${s.why}`);
     else if (s.type === 'try') parts.push(`${s.title}. ${s.instructions} ${s.why}`);
     else if (s.type === 'quiz') parts.push(`${s.question} ${s.explain}`);
+    else if (s.type === 'practical') parts.push(`${s.title}. ${s.brief} ${s.options.map((o) => o.steps.join(' ')).join(' ')} ${s.why}`);
     else if (s.type === 'video') parts.push(`${s.title}. ${s.transcript} ${s.why}`);
   }
   return parts.join('\n');

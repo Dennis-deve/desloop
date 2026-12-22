@@ -151,7 +151,7 @@ export class AccountService {
     await c.query(`update quiz_attempts set deleted = true, answers = '[]'::jsonb where student_id = $1`, [id]);
     await c.query(`update projects set deleted = true, files = '{}'::jsonb, name = 'deleted' where student_id = $1`, [id]);
     await c.query(`update market_sellers set payout_label = null, subaccount_code = null where user_id = $1`, [id]);
-    for (const t of ['user_mfa', 'payee_profiles', 'talent_profiles', 'notifications', 'social_consent', 'club_members', 'staff_roles', 'referral_codes', 'class_students', 'parent_students']) {
+    for (const t of ['user_mfa', 'payee_profiles', 'talent_profiles', 'notifications', 'showcase_projects', 'project_shares', 'social_consent', 'club_members', 'staff_roles', 'referral_codes', 'class_students', 'parent_students']) {
       const col = t === 'social_consent' ? 'student_id' : t === 'class_students' ? 'student_id' : 'user_id';
       if (t === 'parent_students') { await c.query('delete from parent_students where student_id = $1', [id]); continue; }
       await c.query(`delete from ${t} where ${col} = $1`, [id]);

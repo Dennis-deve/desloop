@@ -25,7 +25,7 @@ export const PUBLIC_PAGES: { path: string; freq: 'daily' | 'weekly' | 'monthly' 
 export const isPublicPath = (p: string) => PUBLIC_PAGES.some((x) => x.path === p) || p === '/signin';
 
 /** Signed-in screens: never listed. */
-export const PRIVATE_PREFIXES = ['/learn', '/parent', '/teacher', '/school', '/admin', '/staff', '/settings', '/notifications', '/certificates', '/billing', '/plan', '/tools', '/olympiads', '/signin/sso', '/verify', '/offline', '/healthz', '/refer', '/market', '/agents', '/clubs', '/investors', '/talent', '/ventures'];
+export const PRIVATE_PREFIXES = ['/learn', '/parent', '/teacher', '/school', '/admin', '/staff', '/settings', '/notifications', '/certificates', '/billing', '/plan', '/tools', '/projects', '/showcase', '/olympiads', '/signin/sso', '/verify', '/offline', '/healthz', '/refer', '/market', '/agents', '/clubs', '/investors', '/talent', '/ventures'];
 export const isPrivatePath = (p: string) => PRIVATE_PREFIXES.some((x) => p === x || p.startsWith(x + '/'));
 
 export function jsonLd() {

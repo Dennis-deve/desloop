@@ -25,6 +25,7 @@ export function AccountLinks() {
     <nav className="row" style={{ gap: 8, flexWrap: 'wrap' }} aria-label="Account">
       {(role === 'parent' || role === 'student') && <Link className="btn-link ghost small" href="/notifications" data-testid="nav-alerts">🔔 {t('nav.alerts')}{unread > 0 ? ` (${unread})` : ''}</Link>}
       {role === 'student' && <Link className="btn-link ghost small" href="/certificates" data-testid="nav-certs">🏅 {t('nav.certs')}</Link>}
+      {role === 'student' && mods.has('integrations') && <Link className="btn-link ghost small" href="/projects" data-testid="nav-projects">🏆 Projects</Link>}
       {role !== 'parent' && mods.has('integrations') && <Link className="btn-link ghost small" href="/tools" data-testid="nav-tools">🧰 Tools</Link>}
       {mods.has('olympiads') && role !== 'platform_admin' && <Link className="btn-link ghost small" href="/olympiads" data-testid="nav-olympiads">🏆 Olympiads</Link>}
       {staff && <Link className="btn-link ghost small" href="/staff" data-testid="nav-staff">🛡️ {t('nav.staff')}</Link>}

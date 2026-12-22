@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { GUIDES } from '../connect/tool-guides';
+import { TOOLS } from '../connect/environments';
 
 /** Every teaching step says why it matters in real life. The content studio refuses lessons that leave this out. */
 const why = z.string().trim().min(15).max(300);
@@ -11,25 +13,6 @@ const tryIt = z.object({
   starter: z.string(),
   /** Every text here must appear in the learner's code (case-insensitive) for the step to count as done. */
   mustContain: z.array(z.string().min(1)).min(1),
-  /** Optional structural checks. Legacy lessons keep their existing text-only checks. */
-  validation: z.discriminatedUnion('kind', [
-    z.object({
-      kind: z.literal('html'),
-      elements: z.array(z.object({
-        tag: z.string().regex(/^[a-z][a-z0-9-]*$/),
-        textIncludes: z.string().min(1).max(200).optional(),
-        requireClosingTag: z.boolean().optional(),
-      })).min(1).max(10),
-    }),
-    z.object({
-      kind: z.literal('css'),
-      declarations: z.array(z.object({
-        selector: z.string().regex(/^[a-z][a-z0-9-]*$/),
-        property: z.string().regex(/^[a-z][a-z0-9-]*$/),
-        value: z.string().trim().min(1).max(100),
-      })).min(1).max(10),
-    }),
-  ]).optional(),
   why,
 });
 const quiz = z
@@ -60,7 +43,26 @@ const video = z.object({
   why,
 });
 
-export const stepSchema = z.union([read, tryIt, quiz, video]);
+/**
+ * A practical: the learner does this part in a real tool, then brings the result back.
+ * Each option says how to do THIS project in THAT tool. "inapp" means the built-in editor, which works offline.
+ */
+const practical = z.object({
+  type: z.literal('practical'),
+  title: z.string().min(1),
+  brief: z.string().trim().min(20).max(800),
+  options: z.array(z.object({
+    tool: z.string().refine((k) => k === 'inapp' || k in GUIDES, { message: 'tool must be "inapp" or a key from the tools list' }),
+    steps: z.array(z.string().trim().min(5).max(300)).min(2).max(10),
+    deliverable: z.string().trim().min(5).max(200),
+    /** For "inapp": words the code must contain. */
+    mustContain: z.array(z.string().min(1)).max(10).optional(),
+    starter: z.string().max(4000).optional(),
+  })).min(1).max(4),
+  why,
+}).refine((p) => p.options.some((o) => o.tool === 'inapp' || TOOLS.find((t) => t.key === o.tool)?.bands.includes('7-12')), { message: 'Offer at least one option a 7-year-old can use: the built-in editor or a kids tool' });
+
+export const stepSchema = z.union([read, tryIt, quiz, video, practical]);
 /** The big picture of a lesson, in words a 7-year-old and an adult can both use. */
 export const realLifeSchema = z.object({
   whatItIs: z.string().trim().min(15).max(300),

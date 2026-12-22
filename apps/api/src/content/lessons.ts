@@ -1,7 +1,7 @@
 import { Lesson } from './content.types';
 
 /** Bump when any lesson changes so devices know to refresh their saved copy. */
-export const CONTENT_VERSION = 4;
+export const CONTENT_VERSION = 3;
 
 export const LESSONS: Lesson[] = [
   {
@@ -34,7 +34,6 @@ export const LESSONS: Lesson[] = [
         instructions: 'Make a big heading that says Hello using the <h1> tag.',
         starter: '<!-- type your heading below -->\n',
         mustContain: ['<h1>', '</h1>', 'hello'],
-        validation: { kind: 'html', elements: [{ tag: 'h1', textIncludes: 'hello', requireClosingTag: true }] },
         why: 'Headings are how news sites and shops show big titles, so people know what a page is about.',
       },
       { type: 'quiz', question: 'Which tag makes a paragraph?', choices: ['<p>', '<h1>', '<img>'], answer: 0, explain: '<p> holds a paragraph of text. <h1> is a heading and <img> shows a picture.' },
@@ -44,10 +43,21 @@ export const LESSONS: Lesson[] = [
         instructions: 'Under your heading, add a paragraph about yourself using <p>.',
         starter: '<h1>Hello</h1>\n',
         mustContain: ['<h1>', '<p>', '</p>'],
-        validation: { kind: 'html', elements: [{ tag: 'h1' }, { tag: 'p', requireClosingTag: true }] },
         why: 'Paragraphs are the words people read on every site: menus, stories and instructions.',
       },
       { type: 'quiz', question: 'What does the closing tag </p> do?', choices: ['Starts a paragraph', 'Ends the paragraph', 'Makes text bold'], answer: 1, explain: 'The slash means "end". Every opening tag needs its closing tag so the browser knows where the element stops.' },
+      {
+        type: 'practical',
+        title: 'Build your first project',
+        brief: 'Make a small project about something you like: a game, an animation or a page. It only needs to work. Then share it and paste the link here.',
+        options: [
+          { tool: 'scratch', steps: ['Open Scratch and press Create.', 'Choose a sprite and make it move when you press an arrow key.', 'Press the green flag to test it.', 'Press Share, then copy the address of your project page.'], deliverable: 'The Scratch project link' },
+          { tool: 'makecode-arcade', steps: ['Open MakeCode Arcade and press New Project.', 'Add a player sprite and make it move with the controller blocks.', 'Test it in the simulator on the left.', 'Press Share, publish, and copy the link.'], deliverable: 'The MakeCode share link' },
+          { tool: 'github', steps: ['Make a new public repository called my-first-site.', 'Add a file called index.html with a heading and a paragraph about you.', 'Commit it.', 'Copy the address of the repository.'], deliverable: 'The GitHub repository link' },
+          { tool: 'inapp', steps: ['Write a heading and a paragraph about yourself.', 'Look at the preview to check it.', 'Press Save project.'], deliverable: 'A saved page', mustContain: ['<h1', '<p'], starter: '<h1>About me</h1>\n<p>Write something here.</p>' },
+        ],
+        why: 'Building something real in a real tool, then sharing it, is how every developer, game maker and engineer builds a portfolio.',
+      },
     ],
   },
   {
@@ -81,7 +91,6 @@ export const LESSONS: Lesson[] = [
         instructions: 'Change the heading colour to red by adding a style rule.',
         starter: '<style>\n  /* write your rule here */\n</style>\n<h1>My page</h1>\n',
         mustContain: ['h1', 'color', 'red'],
-        validation: { kind: 'css', declarations: [{ selector: 'h1', property: 'color', value: 'red' }] },
         why: 'Shops use colour to catch your eye. A red sale heading is noticed faster than a grey one.',
       },
       {
@@ -96,7 +105,6 @@ export const LESSONS: Lesson[] = [
         instructions: 'Make your paragraph text 24px.',
         starter: '<style>\n  p { }\n</style>\n<p>Big words</p>\n',
         mustContain: ['font-size', '24px'],
-        validation: { kind: 'css', declarations: [{ selector: 'p', property: 'font-size', value: '24px' }] },
         why: 'Websites make important words bigger so you notice them, like prices, warnings and titles.',
       },
       { type: 'quiz', question: 'Which property changes the size of text?', choices: ['font-size', 'text-color', 'size-font'], answer: 0, explain: 'font-size sets the size. color sets the colour of text.' },
