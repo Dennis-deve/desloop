@@ -148,3 +148,16 @@ def test_practical_feedback_endpoint_validates_reply(monkeypatch):
     monkeypatch.setattr(m, "gateway", Gateway(providers=[bad], system_prompt="x"))
     r = c.post("/practical/feedback", json=body).json()
     assert r["blocked_reason"] and "your school" not in r["text"]
+
+
+def test_studio_gateway_is_separate_and_can_use_its_own_models(monkeypatch):
+    import app.main as m
+    for k in ("AI_STUDIO_BASE_URL", "AI_STUDIO_MODEL", "AI_STUDIO_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    learner = Gateway(providers=[Scripted(["x"])], system_prompt="x")
+    same = m.build_studio_gateway(learner)
+    assert [p.name for p in same.providers] == ["scripted"] and same is not learner and same.daily_cap >= 1000
+    monkeypatch.setenv("AI_STUDIO_BASE_URL", "https://example.test/v1"); monkeypatch.setenv("AI_STUDIO_MODEL", "big-free")
+    own = m.build_studio_gateway(learner)
+    assert [p.name for p in own.providers] == ["studio"]
+    assert learner.providers[0].name == "scripted"  # learner chats are untouched

@@ -75,7 +75,7 @@ export class ContentService {
       lessons: this.lessons.map((l) => ({
         id: l.id, title: l.title, track: l.track, order: l.order, minutes: l.minutes,
         stepCount: l.steps.length, etag: this.etags.get(l.id)!,
-        course: l.course ?? 'web-start', locked: locks.get(l.id) ?? null,
+        course: l.course ?? 'web-start', locked: locks.get(l.id) ?? null, hasPractical: l.steps.some((s) => s.type === 'practical'),
       })),
     };
   }

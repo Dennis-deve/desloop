@@ -11,8 +11,9 @@ export interface NudgeInput {
   build: string | null;       // what the next lesson lets them build
   localHour: number;          // 0-23 in the learner's time
   locked: 'payment_required' | null; // the next course needs a plan
+  firstWeekNext?: { title: string; hint: string } | null; // the next first-week step in the learner's first 7 days (not the first lesson: the build nudge covers that)
 }
-export interface Nudge { kind: 'streak' | 'build' | 'progress' | 'comeback' | 'plan'; title: string; body: string }
+export interface Nudge { kind: 'streak' | 'build' | 'firstweek' | 'progress' | 'comeback' | 'plan'; title: string; body: string }
 
 export function inQuietHours(hour: number, start: number, end: number): boolean {
   return start === end ? false : start < end ? hour >= start && hour < end : hour >= start || hour < end;
@@ -35,6 +36,9 @@ export function nudgesFor(i: NudgeInput): Nudge[] {
       title: kid ? 'Something fun to make today' : 'Build something today',
       body: `${i.nextTitle}: ${i.build}`.slice(0, 160),
     });
+  }
+  if (i.firstWeekNext && !i.learnedToday) {
+    out.push({ kind: 'firstweek', title: kid ? `Next in your first week: ${i.firstWeekNext.title}` : `First week: ${i.firstWeekNext.title}`, body: i.firstWeekNext.hint.slice(0, 160) });
   }
   if (i.doneThisWeek > 0) {
     out.push({

@@ -49,4 +49,21 @@ describe('notifications and nudges', () => {
     expect((await call('POST', '/notify/subscribe', student.accessToken, { endpoint: 'https://push.example.com/abc', keys: { p256dh: 'x'.repeat(20), auth: 'y'.repeat(20) } })).status).toBe(200);
     expect((await t.db.query('select count(*)::int as n from push_subscriptions')).rows[0].n).toBe(1);
   });
+
+  it('tracks the first-week checklist and nudges toward the next step once a lesson is done', async () => {
+    const { student, parent } = await studentFixture(t.baseUrl);
+    const id = student.user.id;
+    const fw = await call('GET', '/notify/first-week', student.accessToken);
+    expect(fw.status).toBe(200);
+    expect(fw.body).toMatchObject({ active: true, doneCount: 0, next: { key: 'lesson' } });
+    expect((await call('GET', '/notify/first-week', parent.accessToken)).status).toBe(403);
+    await t.db.query(`insert into lesson_progress (id, student_id, lesson_id, completed, furthest_step, client_updated_at) values (gen_random_uuid(), $1, 'html-intro', true, 5, now())`, [id]);
+    const fw2 = await call('GET', '/notify/first-week', student.accessToken);
+    expect(fw2.body).toMatchObject({ doneCount: 1, next: { key: 'project' } });
+    // a day later it nudges toward the project, not the lesson
+    const n = t.app.get(NotifyService);
+    await n.sweepLearner(id, at(10));
+    const kinds = (await t.db.query(`select kind from notifications where user_id = $1`, [id])).rows.map((x: any) => x.kind);
+    expect(kinds).toContain('nudge-firstweek');
+  });
 });

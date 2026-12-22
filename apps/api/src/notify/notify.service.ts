@@ -8,6 +8,7 @@ import { PathService } from '../path/path.service';
 import { OutboxService } from '../connect/outbox.service';
 import { firstName } from '../grow/common';
 import { inQuietHours, nudgesFor } from './notify.logic';
+import { firstWeek } from './first-week.logic';
 
 const SWEEP_MS = 15 * 60_000;
 
@@ -108,9 +109,22 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** The first-week checklist for a learner. */
+  async firstWeekState(userId: string) {
+    const r = (await this.db.query<{ band: string | null; age_days: number; lessons: number; days: number; projects: number; push: number; share: boolean }>(
+      `select u.age_band as band, floor(extract(epoch from now() - u.created_at) / 86400)::int as age_days,
+         (select count(*)::int from lesson_progress where student_id = u.id and completed and not deleted) as lessons,
+         (select count(distinct d)::int from (select (updated_at at time zone 'UTC')::date d from lesson_progress where student_id = u.id and not deleted union select (attempted_at at time zone 'UTC')::date from quiz_attempts where student_id = u.id) x) as days,
+         (select count(*)::int from showcase_projects where user_id = u.id) as projects,
+         (select count(*)::int from push_subscriptions where user_id = u.id) as push,
+         coalesce((select enabled from project_shares where user_id = u.id), false) as share
+       from users u where u.id = $1`, [userId])).rows[0];
+    return firstWeek({ adult: r.band === 'adult', ageDays: r.age_days, lessonsDone: r.lessons, learnDays: r.days, projects: r.projects, remindersOn: r.push > 0, shareOn: r.share });
+  }
+
   /** Works out today's nudges for one learner and delivers up to their daily cap. Safe to call as often as you like. */
   async sweepLearner(userId: string, now = new Date()): Promise<number> {
-    const u = (await this.db.query<{ display_name: string; role: string; age_band: string | null }>('select display_name, role, age_band from users where id = $1 and status = $2', [userId, 'active'])).rows[0];
+    const u = (await this.db.query<{ display_name: string; role: string; age_band: string | null; created_at: string }>('select display_name, role, age_band, created_at::text as created_at from users where id = $1 and status = $2', [userId, 'active'])).rows[0];
     if (!u || u.role !== 'student') return 0;
     const prefs = await this.prefs(userId);
     if (!prefs.nudges || prefs.dailyCap === 0) return 0;
@@ -125,11 +139,14 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     const lockedNext = cat.lessons.find((l) => !done.has(l.id) && l.locked === 'payment_required');
     let build: string | null = null;
     if (next) build = (await this.content.lesson(next.id).catch(() => null))?.lesson.realLife.youCouldBuild ?? null;
+    const fw = await this.firstWeekState(userId);
+    const ageDays = Math.floor((now.getTime() - Date.parse(u.created_at)) / 86_400_000);
     const nudges = nudgesFor({
       name: firstName(u.display_name), adult: u.age_band === 'adult', streak: ach.streak.current,
       learnedToday: lastDay === today, daysSinceLast: lastDay ? Math.floor((Date.parse(today) - Date.parse(lastDay)) / 86_400_000) : null,
       doneThisWeek: week, nextTitle: next?.title ?? null, build, localHour: local.getUTCHours(),
       locked: !next && lockedNext ? 'payment_required' : null,
+      firstWeekNext: fw.active && fw.next && fw.next.key !== 'lesson' && ageDays <= 7 ? { title: fw.next.title, hint: fw.next.hint } : null,
     });
     const sentToday = (await this.db.query<{ n: number }>(`select count(*)::int as n from notifications where user_id = $1 and kind like 'nudge-%' and dedupe like $2`, [userId, `nudge:%:${today}`])).rows[0].n;
     let room = prefs.dailyCap - sentToday;

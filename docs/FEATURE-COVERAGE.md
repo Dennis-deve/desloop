@@ -114,3 +114,6 @@ Built: `practical` lesson step, tool deep links and how-to guides for all 24 too
 
 ## Course builder
 Built: prompt integrator, planner/author/reviewer agents, course plans, per-lesson and background generation as drafts, practical mentor feedback. See `docs/COURSE-BUILDER.md`.
+
+## First week and staging
+Built: first-week checklist card with a 30-second tour (`/notify/first-week`), a matching gentle nudge, a separate model for the Course builder (`AI_STUDIO_*`), `scripts/smoke.mjs` and `docs/STAGING-CHECKLIST.md`.
