@@ -1,5 +1,5 @@
 # Initial staging/pilot deployment. Secrets and final public URLs are entered in Render,
-# never committed. The optional AI service is intentionally not exposed by this blueprint.
+# never committed.
 services:
   - type: web
     name: desloop-api
@@ -35,6 +35,11 @@ services:
         sync: false
       - key: PUBLIC_API_URL
         sync: false
+      # The AI service below. Use the same AI_SERVICE_KEY value in both places.
+      - key: AI_SERVICE_URL
+        sync: false
+      - key: AI_SERVICE_KEY
+        sync: false
   - type: web
     name: desloop-web
     runtime: node
@@ -53,3 +58,32 @@ services:
         sync: false
       - key: NEXT_PUBLIC_SITE_URL
         sync: false
+  # The AI service: mentor, coach, course builder. Free instances sleep after 15 minutes idle,
+  # so the first question after a quiet spell is slow and the app shows its built-in hints meanwhile.
+  - type: web
+    name: desloop-ai
+    runtime: python
+    plan: free
+    rootDir: services/ai
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: AI_SERVICE_KEY
+        sync: false
+      - key: AI_PRIMARY_BASE_URL
+        sync: false
+      - key: AI_PRIMARY_MODEL
+        sync: false
+      - key: AI_PRIMARY_API_KEY
+        sync: false
+      - key: AI_SECONDARY_BASE_URL
+        sync: false
+      - key: AI_SECONDARY_MODEL
+        sync: false
+      - key: AI_SECONDARY_API_KEY
+        sync: false
+      - key: AI_DAILY_CAP
+        value: "40"
