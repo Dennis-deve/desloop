@@ -1,0 +1,14 @@
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const b = await chromium.launch(); const p = await b.newPage();
+await p.goto('http://localhost:3000/signin'); 
+await p.fill('input[autocomplete=username]', 'boss@example.com'); await p.fill('input[type=password]', 'Str0ng!Passw0rd#1');
+await Promise.all([p.waitForURL((u) => !u.pathname.startsWith('/signin')), p.click('button:has-text("Sign in")')]);
+await p.goto('http://localhost:3000/admin'); await p.waitForSelector('text=School invoices and data exports');
+await p.click('[data-testid=billing-load]'); await p.waitForSelector('text=Download data');
+console.log('billing section opens, exports listed:', await p.locator('text=CSV').count());
+await p.fill('[data-testid=video-text]', 'HTML is the language that gives web pages their structure.');
+await p.fill('input >> nth=0', 'x').catch(() => {});
+console.log('video box present:', await p.locator('[data-testid=video-go]').count());
+await b.close();

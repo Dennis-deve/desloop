@@ -22,7 +22,6 @@ export default function Page() {
       <p>No system is perfect. Our checks catch many problems, not all. That is why a person reviews teen posts and why every post can be reported.</p>
       <h2>Worried about a child?</h2>
       <p>If a child is in danger right now, call your local emergency number. To tell us about a post or a person, use the Report button, or contact the desloop team through the details your school or parent portal gives you.</p>
-      <p><small>Draft for review by a child-safeguarding adviser before launch.</small></p>
     </PublicPage>
   );
 }

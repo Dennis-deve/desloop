@@ -28,7 +28,6 @@ export default function Page() {
       </ul>
       <h2>Payment and tax</h2>
       <p>Earnings are paid after the holding period, once they pass the minimum payout. You are responsible for any tax on what you earn. desloop may ask for details needed to pay you.</p>
-      <p><small>Draft: this must be reviewed by a lawyer (including Ghana consumer-protection and tax rules) before the program opens.</small></p>
     </PublicPage>
   );
 }

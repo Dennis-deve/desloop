@@ -140,6 +140,13 @@ export function Talent() {
   const [found, setFound] = useState<any[]>([]);
   const [msg, setMsg] = useState<Record<string, string>>({});
   useEffect(() => { if (me.data?.profile) setP(me.data.profile); }, [me.data?.profile]);
+  const [role, setRole] = useState(''); const [why, setWhy] = useState(false);
+  const match = async () => { try {
+    const m = await api<any>('POST', '/assist/talent', { role: role.trim() });
+    const all = (await api<any>('GET', '/talent/search?q=')).talent as any[];
+    setFound(m.matches.map((x: any) => ({ ...(all.find((a) => a.id === x.talentId) ?? {}), headline: x.headline, skills: `Why: ${x.reason}` })).filter((x: any) => x.id));
+    setWhy(true);
+  } catch (e) { me.setError(errText(e)); } };
   const search = async () => { try { setFound((await api('GET', `/talent/search?q=${encodeURIComponent(q)}`)).talent); } catch (e) { me.setError(errText(e)); } };
   const recruiter = me.data?.recruiter;
   return (
@@ -170,6 +177,9 @@ export function Talent() {
         {recruiter?.status === 'verified' && <>
           <p>✅ Verified for {recruiter.company}.</p>
           <div className="row" style={{ gap: 8 }}><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="skill, e.g. python" data-testid="t-q" /><button onClick={search} data-testid="t-search">Search</button></div>
+          <div className="row" style={{ gap: 8 }}><input value={role} onChange={(e) => setRole(e.target.value)} placeholder="Describe the role and let AI shortlist" data-testid="t-role" />
+            <button className="ghost small" disabled={role.trim().length < 10} onClick={match} data-testid="t-match">🤖 Suggest matches</button></div>
+          {why && <p className="note">AI suggestions use only each person's headline and skills. You choose who to contact.</p>}
           {found.map((x) => <div key={x.id} className="card" data-testid="t-found">{x.avatar} <b>{x.name}</b> · {x.headline}<br /><small>{x.skills}</small>
             <div className="row" style={{ gap: 8 }}><input value={msg[x.id] ?? ''} onChange={(e) => setMsg({ ...msg, [x.id]: e.target.value })} placeholder="Say who you are and what the work is" />
               <button className="small" disabled={(msg[x.id] ?? '').trim().length < 5} onClick={run(() => api('POST', '/talent/contact', { talentId: x.id, message: msg[x.id].trim() }), 'Sent. They decide whether to reply.')}>Ask to talk</button></div></div>)}

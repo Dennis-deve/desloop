@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from .agents import MENTOR_PROMPT, build_graph
 from .course_agents import plan_course, write_lesson
 from .integrator import Brief, integrate
+from .assistants import PROMPTS as ASSIST_PROMPTS, parse_ranking
 from .designer import DesignerInvalid, DesignerUnavailable, design_lesson
 from .gateway import Gateway
 from .providers import OpenAICompatibleProvider
@@ -329,3 +330,23 @@ async def studio_brief(body: BriefMetrics, x_service_key: str | None = Header(de
         raise HTTPException(status_code=503, detail="No AI model is available right now")
     bad = ungrounded_numbers(a.text, body.metrics)
     return {"text": a.text, "source": a.source, "warnings": [f"The brief mentions {', '.join(bad)}, which is not in the data. Check before relying on it."] if bad else []}
+
+
+# ---------- Staff assistants: suggestions only, a person always decides ----------
+class AssistBody(BaseModel):
+    material: str = Field(min_length=1, max_length=6000)
+    count: int = Field(default=0, ge=0, le=100)  # talent: number of candidates listed
+
+
+@app.post("/assist/{kind}")
+async def assist(kind: str, body: AssistBody, x_service_key: str | None = Header(default=None)):
+    _check_key(x_service_key)
+    prompt = ASSIST_PROMPTS.get(kind)
+    if not prompt:
+        raise HTTPException(status_code=404, detail="Unknown assistant")
+    a = await studio_gateway.ask("studio", body.material, topic=f"assist-{kind}", system_prompt=prompt, max_tokens=900)
+    if a.degraded:
+        raise HTTPException(status_code=503, detail="No AI model is available right now")
+    if kind == "talent":
+        return {"ranking": parse_ranking(a.text, body.count), "source": a.source}
+    return {"text": a.text, "source": a.source}

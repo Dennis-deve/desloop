@@ -44,7 +44,7 @@ export interface AppConfig {
   staffRequireMfa: boolean;
   /** Runs the daily clean-up of operational data. Off until you switch it on; preview first with Admin → Data clean-up. */
   retentionEnabled: boolean;
-  /** Delete audit-log rows older than this many days. 0 = never. Only set once your lawyer confirms the period (proposed: 1825 days / 5 years). */
+  /** Delete audit-log rows older than this many days. 0 = never. The privacy policy says 5 years (1825 days). */
   retentionAuditDays: number;
   /** People must give payout and tax details before they can be paid (referrals) or list paid items (marketplace). */
   requirePayeeProfile: boolean;
@@ -148,7 +148,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     dataEncryptionKey: env.DATA_ENCRYPTION_KEY && env.DATA_ENCRYPTION_KEY.length >= 32 ? env.DATA_ENCRYPTION_KEY : jwtSecret,
     staffRequireMfa: bool(env.STAFF_REQUIRE_MFA, false),
     retentionEnabled: bool(env.RETENTION_ENABLED, false),
-    retentionAuditDays: int(env.RETENTION_AUDIT_DAYS, 0),
+    retentionAuditDays: int(env.RETENTION_AUDIT_DAYS, 1825),
     requirePayeeProfile: bool(env.REQUIRE_PAYEE_PROFILE, true),
     vapidPublicKey: env.VAPID_PUBLIC_KEY || null,
     vapidPrivateKey: env.VAPID_PRIVATE_KEY || null,

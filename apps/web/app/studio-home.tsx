@@ -7,7 +7,7 @@ import { Header, Notice, Section } from './shell';
 import { RealLifeFacts } from './explain';
 import { ReviewPanel } from './review-panel';
 import { CourseBuilder } from './course-builder';
-import { ChiefOfStaff, DataCleanup } from './founder-tools';
+import { BillingAndExports, ChiefOfStaff, DataCleanup, VideoScript } from './founder-tools';
 import { clearModuleCache } from '../lib/modules';
 
 interface Row { id: string; title: string; track: string; status: string; origin: string }
@@ -80,6 +80,8 @@ export function StudioHome({ onSignOut }: { onSignOut: () => void }) {
       </Section>
 
       <ChiefOfStaff />
+      <VideoScript />
+      <BillingAndExports />
       <ReviewPanel />
       <DataCleanup />
       <CourseBuilder onOpenDraft={(id) => { void openDraft(id); window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }} />

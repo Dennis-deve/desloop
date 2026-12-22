@@ -1,0 +1,28 @@
+from fastapi.testclient import TestClient
+from app.assistants import parse_ranking
+from app.gateway import Gateway
+from app.main import app
+from tests.test_course_agents import Scripted
+
+
+def test_parse_ranking_ignores_unknown_numbers_and_duplicates():
+    t = "2: knows Python\n9: made up\n2: again\n1) likes web"
+    assert parse_ranking(t, 3) == [{"n": 2, "reason": "knows Python"}, {"n": 1, "reason": "likes web"}]
+
+
+def test_assist_endpoints(monkeypatch):
+    import app.main as m
+    c = TestClient(app)
+    monkeypatch.setattr(m, "studio_gateway", Gateway(providers=[Scripted(["Suggestion: reject\nReason: shares a phone number."])], system_prompt="x"))
+    r = c.post("/assist/community", json={"material": "Call me on 0244"}).json()
+    assert r["text"].startswith("Suggestion: reject")
+    monkeypatch.setattr(m, "studio_gateway", Gateway(providers=[Scripted(["1: knows HTML\n7: invented"])], system_prompt="x"))
+    r = c.post("/assist/talent", json={"material": "web role", "count": 2}).json()
+    assert r["ranking"] == [{"n": 1, "reason": "knows HTML"}]
+    assert c.post("/assist/nope", json={"material": "x"}).status_code == 404
+
+
+def test_assist_without_model_is_503(monkeypatch):
+    import app.main as m
+    monkeypatch.setattr(m, "studio_gateway", Gateway(providers=[], system_prompt="x"))
+    assert TestClient(app).post("/assist/video", json={"material": "lesson"}).status_code == 503
