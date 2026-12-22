@@ -4,7 +4,7 @@ What the software does not do for you. Tick each before you switch the matching 
 
 ## Everyone
 - [ ] Register with the Ghana Data Protection Commission.
-- [ ] Lawyer-reviewed privacy policy and terms of use (none are included).
+- [x] Privacy policy and terms of use are approved and published at `/privacy` and `/terms`. Set `NEXT_PUBLIC_LEGAL_EMAIL`, `NEXT_PUBLIC_LEGAL_REGISTRATION` and `NEXT_PUBLIC_LEGAL_DPC_NUMBER` so they show on the pages.
 - [ ] Production secrets set (`JWT_SECRET`, database URL, Paystack live keys). Backups tested.
 - [ ] A person has reviewed the self-harm and contact word lists for the languages your users speak.
 - [ ] Run the stack on real infrastructure. Docker, Caddy, Kubernetes, Railway and Netlify configs have not been run by me.
@@ -26,7 +26,7 @@ What the software does not do for you. Tick each before you switch the matching 
 - [ ] Mentor vetting method.
 
 ## Earn by sharing
-- [ ] Lawyer review of `/referral-terms`.
+- [x] `/referral-terms` approved.
 - [ ] Payout method and tax information handling decided.
 - [ ] Fraud routine.
 

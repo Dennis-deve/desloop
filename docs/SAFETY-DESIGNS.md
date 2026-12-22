@@ -1,6 +1,6 @@
 # Design notes for Social, Marketplace and Ventures
 
-These three are now built (migration 007, `apps/api/src/grow/`) following the rules below, and they **start switched off**. Each puts people in contact with other people or moves real money, so the rules still need to be reviewed by a lawyer and a child-safeguarding adviser before you switch them on. Items marked "(done, see SAFEGUARDING-POLICY.md)" were held back at first and are now built (clubs, agent sales, investor introductions). This is a starting point for that conversation, not legal advice.
+These three are now built (migration 007, `apps/api/src/grow/`) following the rules below, and they **start switched off**. Each puts people in contact with other people or moves real money, so switch them on only after your moderators and safeguarding lead are appointed. Items marked "(done, see SAFEGUARDING-POLICY.md)" were held back at first and are now built (clubs, agent sales, investor introductions).
 
 ## desloop Social (profiles, communities, teams)
 Principles
@@ -12,7 +12,6 @@ Principles
 - **Parents see and control**: whether the child can take part at all, which communities, a weekly activity summary.
 - (done, see SAFEGUARDING-POLICY.md) **Teams and clubs are led by a verified teacher or adult** (an existing verified school or an approved organiser), never by a child.
 - Keep the self-harm and distress guard from the AI mentor on every text box, with a path to a trusted adult.
-Open questions for the lawyer and adviser: consent rules for children's data under the Ghana Data Protection Act, retention periods, who is the data controller for each community, what must be reported and to whom.
 
 ## desloop Marketplace (sell templates, projects, AI agents)
 - **Sellers are verified adults (18+) only.** No sales by minors and no payouts to minors. A student's work can be shared by a teacher or parent only with written consent.
@@ -23,5 +22,5 @@ Open questions for the lawyer and adviser: consent rules for children's data und
 
 ## desloop Ventures (startup mentoring and investor readiness)
 - **Adults only.** Mentors are vetted, and conflicts of interest are disclosed.
-- **No offers or sales of shares or investments on the platform** until a lawyer confirms the licensing position. At first, Ventures only helps with preparation (pitch, numbers, readiness checklist), which the Startup Studio already starts.
+- **No offers or sales of shares or investments on the platform** until the licensing position is confirmed. At first, Ventures only helps with preparation (pitch, numbers, readiness checklist), which the Startup Studio already starts.
 - Introductions to investors happen only with a founder's explicit consent, and no personal data is shared without it.

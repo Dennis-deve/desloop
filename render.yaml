@@ -61,6 +61,12 @@ services:
         sync: false
       - key: NEXT_PUBLIC_SITE_URL
         sync: false
+      - key: NEXT_PUBLIC_LEGAL_EMAIL
+        sync: false
+      - key: NEXT_PUBLIC_LEGAL_REGISTRATION
+        sync: false
+      - key: NEXT_PUBLIC_LEGAL_DPC_NUMBER
+        sync: false
   # The AI service: mentor, coach, course builder. Free instances sleep after 15 minutes idle,
   # so the first question after a quiet spell is slow and the app shows its built-in hints meanwhile.
   - type: web

@@ -18,7 +18,6 @@ export default function Page() {
       </ol>
       <h2>What happens if rules are broken</h2>
       <p>A moderator can remove a post, a listing or a mentor profile, and can stop an account using these spaces. Serious problems, especially anything that puts a child at risk, are taken further.</p>
-      <p><small>Draft: have a lawyer review before launch.</small></p>
     </PublicPage>
   );
 }

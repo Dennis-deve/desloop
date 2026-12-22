@@ -6,7 +6,7 @@ import { DatabaseService } from '../db/database.service';
 /**
  * Clean-up of OPERATIONAL data that has no reason to live forever. Each rule says what it removes and why.
  * Never touched here: learner progress and projects, safeguarding cases, payments, payout and tax records.
- * Those periods need your lawyer's decision (see docs/legal), so they stay until someone removes them on purpose.
+ * Those are kept for the periods in the privacy policy.
  */
 export interface Rule { key: string; what: string; why: string; days: number; count: string; remove: string }
 
@@ -43,8 +43,8 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
   private rules(): Rule[] {
     const out = [...RULES];
     if (this.cfg.retentionAuditDays > 0) {
-      const days = Math.max(this.cfg.retentionAuditDays, 365); // never less than a year, whatever is configured
-      out.push({ key: 'audit_log', what: 'Old audit-log rows', why: 'Set by you after legal advice.', days,
+      const days = Math.max(this.cfg.retentionAuditDays, 1825); // policy: audit logs are kept 5 years, never less, whatever is configured
+      out.push({ key: 'audit_log', what: 'Old audit-log rows', why: 'Audit logs are kept 5 years.', days,
         count: `select count(*)::int n from audit_log where at < now() - make_interval(days => $1)`,
         remove: `delete from audit_log where at < now() - make_interval(days => $1)` });
     }

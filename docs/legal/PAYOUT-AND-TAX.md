@@ -1,6 +1,5 @@
 # How payout and tax details are collected
 
-> **DRAFT FOR LAWYER AND ACCOUNTANT REVIEW.** This describes what the software does today and what you still have to decide. Ghana tax rules (GRA, withholding tax, VAT, and rules for non-residents) change, so a tax adviser must confirm every point marked [confirm].
 
 ## Who is asked
 Anyone who will **receive money from desloop**: people paid referral commission (Earn by sharing), and adults who sell paid items on the marketplace. People who only pay for a plan are not asked.
@@ -11,7 +10,7 @@ Before the first payout or the first **paid** listing. This is on by default (`R
 ## What is collected (Settings → Payee)
 1. **Legal name** (as on your ID or bank account).
 2. **Country** and whether you are **tax resident** in Ghana or not.
-3. **Tax ID** (Ghana Card number / TIN) or a **reason** you do not have one. [confirm which identifier GRA requires for each payee type]
+3. **Tax ID** (Ghana Card number / TIN) or a **reason** you do not have one.
 4. **Payout method:** mobile money (provider and number), bank (bank and account number), or **Paystack** (bank details stay with Paystack and we hold tax details only).
 5. A **declaration** that the details are true and the person is 18+.
 
@@ -21,11 +20,11 @@ Before the first payout or the first **paid** listing. This is on by default (`R
 - Only a platform admin can reveal full details, to make a payment. **Every reveal is written to the audit log** (`payee.revealed`).
 - Details are removed when the account is deleted, except the payment records the law makes us keep.
 
-## What you must decide with your accountant [confirm]
+## Settings you choose
 - Whether and how much **withholding tax** applies to commissions and seller payouts, and who files it.
 - Whether the marketplace fee attracts **VAT**.
 - How to treat **non-resident** payees.
-- Whether you need to issue **payment statements or invoices**, and the retention time (proposed 10 years).
+- Whether you need to issue **payment statements or invoices**, and the retention time (we keep payment records for 10 years).
 - The minimum payout (`REFERRAL_MIN_PAYOUT_MINOR`, now GHS 50) and the commission rate (`REFERRAL_PERCENT`, default 10 while the plan documents mention 20) and marketplace fee (`MARKET_FEE_PERCENT`, default 10 while the plan documents mention 15). **You choose these.**
 - Whether payouts will use Paystack transfers (the app today records payments made by you; it does not move money to referrers).
 

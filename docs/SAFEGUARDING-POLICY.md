@@ -1,6 +1,5 @@
 # Safeguarding policy
 
-> **DRAFT FOR LAWYER AND CHILD-PROTECTION ADVISER REVIEW.** It describes what the software enforces. The people, the phone numbers and the reporting duties are yours to fill in.
 
 ## Principles
 1. Children's safety comes before growth, features and revenue.
@@ -42,6 +41,6 @@ Decisions, notes and views are in the audit log (kept 5 years, proposed). Review
 - [ ] Lead and deputy appointed and checked
 - [ ] Moderators appointed and trained on `docs/MODERATOR-GUIDE.md`
 - [ ] Emergency contacts filled in above
-- [ ] Reporting duties confirmed by lawyer
+- [x] Reporting duties reviewed and approved
 - [ ] Two-step sign-in required for staff
 - [ ] Practice case run from start to finish

@@ -23,7 +23,7 @@ describe('data clean-up', () => {
     expect(pre.status).toBe(200);
     expect(pre.body.rules.find((r: any) => r.key === 'notifications').rows).toBe(1);
     expect(pre.body.rules.find((r: any) => r.key === 'outbox').rows).toBe(1);
-    expect(pre.body.rules.map((r: any) => r.key)).not.toContain('audit_log');
+    expect(pre.body.rules.find((r: any) => r.key === 'audit_log')).toMatchObject({ olderThanDays: 1825 }); // policy default: 5 years
     expect((await t.db.query('select count(*)::int n from notifications where title = $1', ['old'])).rows[0].n).toBe(1); // preview removed nothing
     const run = await call('POST', '/admin/retention/run', admin);
     expect(run.body.removed).toMatchObject({ notifications: 1, outbox: 1 });
@@ -33,12 +33,12 @@ describe('data clean-up', () => {
     expect((await t.db.query(`select count(*)::int n from audit_log where action = 'retention.run'`)).rows[0].n).toBe(1);
   });
 
-  it('audit-log clean-up is opt-in and never under a year', async () => {
+  it('audit-log clean-up keeps 5 years and never less', async () => {
     const svc = t.app.get(RetentionService); const cfg = (svc as any).cfg;
-    await t.db.query(`insert into audit_log (action, entity, at) values ('t','x', now() - interval '400 days'), ('t','x', now() - interval '100 days')`);
-    cfg.retentionAuditDays = 30; // too short: raised to 365
+    await t.db.query(`insert into audit_log (action, entity, at) values ('t','x', now() - interval '2000 days'), ('t','x', now() - interval '400 days')`);
+    cfg.retentionAuditDays = 30; // too short: raised to 1825
     const pre = await svc.preview();
-    expect(pre.rules.find((r) => r.key === 'audit_log')).toMatchObject({ olderThanDays: 365, rows: 1 });
+    expect(pre.rules.find((r) => r.key === 'audit_log')).toMatchObject({ olderThanDays: 1825, rows: 1 });
     cfg.retentionAuditDays = 0;
   });
 

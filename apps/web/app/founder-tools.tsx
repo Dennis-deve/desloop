@@ -39,7 +39,7 @@ export function DataCleanup() {
   }
   return (
     <Section title="🧹 Data clean-up">
-      <p style={{ marginTop: 0 }}>Removes old operational data that has no reason to stay. It never touches learning progress, projects, safeguarding cases, payments or payout and tax records. Those periods need your lawyer&apos;s decision.</p>
+      <p style={{ marginTop: 0 }}>Removes old operational data that has no reason to stay. It never touches learning progress, projects, safeguarding cases, payments or payout and tax records. Those are kept for the periods in the privacy policy.</p>
       <Msg error={error} ok={ok} />
       <button className="ghost" onClick={look} data-testid="cleanup-look">Preview what would be removed</button>
       {pre && (<div data-testid="cleanup">
