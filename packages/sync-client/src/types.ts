@@ -79,9 +79,43 @@ export interface RejectedChange {
   at: string;
 }
 
+export interface ConflictNotice {
+  changeId: string;
+  entity: EntityType;
+  id: string;
+  conflictId?: string;
+  reason?: string;
+  at: string;
+}
+
+export type ProgressMutation = {
+  lessonId: string;
+  furthestStep: number;
+  completed: boolean;
+  recordId: string;
+  changeId: string;
+  clientUpdatedAt: string;
+};
+
+export type ProjectMutation =
+  | { op: 'upsert'; id: string; name: string; files: Record<string, string>; changeId: string; clientUpdatedAt: string }
+  | { op: 'delete'; id: string; changeId: string; clientUpdatedAt: string };
+
 /** Local storage the sync client needs. Implemented by IndexedDbStore (browser) and MemoryStore (tests). */
 export interface SyncStore {
   putRecord(record: LocalRecord): Promise<void>;
+  /** Save a local record and its outbox entry together, or save neither. */
+  putRecordAndEnqueue(record: LocalRecord, change: OutboxChange): Promise<void>;
+  /** Merge progress against the latest record and enqueue it in one transaction. */
+  mutateProgress(mutation: ProgressMutation): Promise<boolean>;
+  /** Merge a pulled progress record with the latest local copy atomically. */
+  applyPulledProgress(record: LocalRecord): Promise<void>;
+  /** Apply a pulled project only if no local project mutation is queued; return whether applied. */
+  applyPulledProject(record: LocalRecord): Promise<boolean>;
+  /** Update server metadata without overwriting a concurrently edited record. */
+  updateRecordVersion(entity: EntityType, id: string, serverVersion: number, version?: number): Promise<void>;
+  /** Apply a project edit or deletion and replace its queued changes in one transaction. */
+  mutateProject(mutation: ProjectMutation): Promise<void>;
   getRecord(entity: EntityType, id: string): Promise<LocalRecord | undefined>;
   listRecords(entity: EntityType): Promise<LocalRecord[]>;
   deleteRecord(entity: EntityType, id: string): Promise<void>;
@@ -91,6 +125,10 @@ export interface SyncStore {
   outbox(limit: number): Promise<OutboxChange[]>;
   removeFromOutbox(changeIds: string[]): Promise<void>;
   outboxSize(): Promise<number>;
+
+  /** Record and acknowledge conflict notices atomically across clients sharing the store. */
+  addConflictNotice(notice: ConflictNotice): Promise<void>;
+  dismissConflictNotices(changeIds: string[]): Promise<void>;
 
   getMeta<T = unknown>(key: string): Promise<T | undefined>;
   setMeta(key: string, value: unknown): Promise<void>;

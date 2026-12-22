@@ -32,12 +32,48 @@ describe('writing while offline', () => {
     expect(await store.outboxSize()).toBe(2);
   });
 
+  it('keeps the furthest step and completion when progress saves overlap', async () => {
+    const { client, store } = await setup();
+    await Promise.all([
+      client.recordProgress('html-1', 6),
+      client.recordProgress('html-1', 2, true),
+      client.recordProgress('html-1', 1),
+    ]);
+    expect(await client.getProgress('html-1')).toEqual({ lessonId: 'html-1', furthestStep: 6, completed: true });
+    expect(await store.listRecords('lesson_progress')).toHaveLength(1);
+  });
+
   it('keeps one local record per lesson, so the id stays stable between edits', async () => {
     const { client, store } = await setup();
     await client.recordProgress('html-1', 1);
     await client.recordProgress('html-1', 4);
     const ids = new Set((await store.outbox(10)).map((c) => c.id));
     expect(ids.size).toBe(1);
+  });
+
+  it('retries progress when the atomic local save fails', async () => {
+    const store = new MemoryStore();
+    const realSave = store.mutateProgress.bind(store);
+    jest.spyOn(store, 'mutateProgress').mockRejectedValueOnce(new Error('storage unavailable')).mockImplementation(realSave);
+    const { client } = await setup(store);
+    await expect(client.recordProgress('html-1', 3)).rejects.toThrow('storage unavailable');
+    expect(await client.getProgress('html-1')).toBeUndefined();
+    expect(await client.pendingCount()).toBe(0);
+    expect(await client.recordProgress('html-1', 3)).toBe(true);
+    expect(await client.pendingCount()).toBe(1);
+  });
+
+  it('does not retain a quiz attempt when the local save fails', async () => {
+    const store = new MemoryStore();
+    jest.spyOn(store, 'putRecordAndEnqueue').mockRejectedValueOnce(new Error('storage unavailable'));
+    const { client } = await setup(store);
+    const attempt = { quizId: 'q1', score: 100, answers: ['a'] };
+    await expect(client.recordQuizAttempt(attempt)).rejects.toThrow('storage unavailable');
+    expect(await client.listQuizAttempts('q1')).toEqual([]);
+    expect(await client.pendingCount()).toBe(0);
+    await client.recordQuizAttempt(attempt);
+    expect(await client.listQuizAttempts('q1')).toHaveLength(1);
+    expect(await client.pendingCount()).toBe(1);
   });
 
   it('saves quiz attempts as separate records', async () => {
@@ -94,6 +130,55 @@ describe('project edits', () => {
     expect(queued).toMatchObject({ op: 'delete', id, baseVersion: 1 });
   });
 
+  it('keeps a conflict notice when the pull fails after a successful push', async () => {
+    const store = new MemoryStore();
+    const { client, transport } = await setup(store);
+    const id = await client.saveProject({ name: 'Site', files: { a: 'local' } });
+    const changeId = (await store.outbox(1))[0].changeId;
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'conflict', id: c.id, conflictId: 'copy-1', version: 2, serverVersion: 50 }));
+    jest.spyOn(transport, 'pull').mockRejectedValueOnce(new Error('connection lost'));
+    await expect(client.sync()).rejects.toThrow('connection lost');
+    expect(await client.pendingCount()).toBe(0);
+    expect(await client.conflictNotices()).toEqual([expect.objectContaining({ changeId, id, conflictId: 'copy-1' })]);
+    await client.dismissConflictNotices([changeId]);
+    expect(await client.conflictNotices()).toEqual([]);
+  });
+
+  it('keeps a notice from a duplicate response after the first conflict response is lost', async () => {
+    const store = new MemoryStore();
+    const { client, transport } = await setup(store);
+    const id = await client.saveProject({ name: 'Site', files: { a: 'local' } });
+    const push = transport.push.bind(transport);
+    let attempts = 0;
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'duplicate', id: c.id, conflictId: 'copy-1', version: 2, serverVersion: 50 }));
+    transport.push = async (deviceId, changes) => {
+      attempts++;
+      if (attempts === 1) throw new Error('response lost');
+      return push(deviceId, changes);
+    };
+    await expect(client.sync()).rejects.toThrow('response lost');
+    const report = await client.sync();
+    expect(report.conflicts).toEqual([expect.objectContaining({ id, conflictId: 'copy-1' })]);
+    expect(await client.conflictNotices()).toEqual([expect.objectContaining({ id, conflictId: 'copy-1' })]);
+    expect((await store.getRecord('project', id))?.serverVersion).toBeNull();
+  });
+
+  it('leaves a change queued when storing the conflict notice fails, then recognizes a duplicate delete conflict', async () => {
+    const store = new MemoryStore();
+    const { client, transport } = await setup(store);
+    await store.putRecord({ entity: 'project', id: 'p1', data: { name: 'Site', files: {} }, deleted: false, version: 1, serverVersion: 1 });
+    await client.deleteProject('p1');
+    const write = store.addConflictNotice.bind(store);
+    jest.spyOn(store, 'addConflictNotice').mockRejectedValueOnce(new Error('storage full')).mockImplementation(write);
+    let attempts = 0;
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: ++attempts === 1 ? 'conflict' : 'duplicate', id: c.id, reason: 'edited_since', version: 2, serverVersion: 10 }));
+    await expect(client.sync()).rejects.toThrow('storage full');
+    expect(await client.pendingCount()).toBe(1);
+    await client.sync();
+    expect(await client.pendingCount()).toBe(0);
+    expect(await client.conflictNotices()).toEqual([expect.objectContaining({ id: 'p1', reason: 'edited_since' })]);
+  });
+
   it('shows the server’s version of a conflicted project and its conflict copy after syncing', async () => {
     const { client, transport } = await setup();
     const id = await client.saveProject({ name: 'Site', files: { a: 'phone edit' } });
@@ -133,6 +218,97 @@ describe('project edits', () => {
 });
 
 describe('syncing', () => {
+  it('shares one in-flight sync across overlapping requests in the same client', async () => {
+    const { client, transport } = await setup();
+    await client.recordProgress('html-1', 3);
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const push = transport.push.bind(transport);
+    let pushCount = 0;
+    transport.push = async (deviceId, changes) => {
+      pushCount++;
+      started();
+      await gate;
+      return push(deviceId, changes);
+    };
+
+    const first = client.sync();
+    await entered;
+    const second = client.sync();
+    const third = client.trySync();
+    release();
+    const [a, b, c] = await Promise.all([first, second, third]);
+    expect(pushCount).toBe(1);
+    expect(transport.pullCalls).toEqual([0]);
+    expect(a).toEqual(b);
+    expect(c).toEqual({ ok: true, report: a });
+    expect(await client.pendingCount()).toBe(0);
+  });
+
+  it('serializes two clients that share a store and a cross-client lock', async () => {
+    const store = new MemoryStore();
+    let tail: Promise<unknown> = Promise.resolve();
+    const withSyncLock = <T>(work: () => Promise<T>): Promise<T> => {
+      const next = tail.then(work);
+      tail = next.then(() => undefined, () => undefined);
+      return next;
+    };
+    const t1 = new FakeTransport();
+    const t2 = new FakeTransport();
+    const first = await SyncClient.create({ store, transport: t1, uuid: sequentialUuid, withSyncLock });
+    const second = await SyncClient.create({ store, transport: t2, uuid: sequentialUuid, withSyncLock });
+    await first.recordProgress('html-1', 3);
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const push = t1.push.bind(t1);
+    t1.push = async (deviceId, changes) => { started(); await gate; return push(deviceId, changes); };
+    const a = first.sync();
+    await entered;
+    const b = second.sync();
+    release();
+    await Promise.all([a, b]);
+    expect(t1.pushCalls).toHaveLength(1);
+    expect(t2.pushCalls).toHaveLength(0);
+    expect(await first.pendingCount()).toBe(0);
+  });
+
+  it('allows a waiting client to retry after the lock holder fails', async () => {
+    const store = new MemoryStore();
+    let tail: Promise<unknown> = Promise.resolve();
+    const withSyncLock = <T>(work: () => Promise<T>): Promise<T> => {
+      const next = tail.then(work);
+      tail = next.then(() => undefined, () => undefined);
+      return next;
+    };
+    const t1 = new FakeTransport(); t1.online = false;
+    const t2 = new FakeTransport();
+    const first = await SyncClient.create({ store, transport: t1, uuid: sequentialUuid, withSyncLock });
+    const second = await SyncClient.create({ store, transport: t2, uuid: sequentialUuid, withSyncLock });
+    await first.recordProgress('html-1', 3);
+    const [a, b] = await Promise.all([first.trySync(), second.trySync()]);
+    expect(a).toEqual({ ok: false, offline: true });
+    expect(b.ok).toBe(true);
+    expect(t2.pushCalls).toHaveLength(1);
+    expect(await first.pendingCount()).toBe(0);
+  });
+
+  it('clears the in-flight sync after failure so a later retry works', async () => {
+    const { client, transport } = await setup();
+    await client.recordProgress('html-1', 3);
+    transport.online = false;
+    const [a, b] = await Promise.all([client.trySync(), client.trySync()]);
+    expect(a).toEqual({ ok: false, offline: true });
+    expect(b).toEqual({ ok: false, offline: true });
+    expect(await client.pendingCount()).toBe(1);
+    transport.online = true;
+    expect((await client.trySync()).ok).toBe(true);
+    expect(await client.pendingCount()).toBe(0);
+  });
+
   it('sends the outbox, empties it and stores the pull cursor', async () => {
     const { client, transport, store } = await setup();
     await client.recordProgress('html-1', 3);
@@ -238,6 +414,60 @@ describe('syncing', () => {
     expect(await client.pendingCount()).toBe(1);
   });
 
+  it('keeps server-internal failures queued, acknowledges other results, and retries later with the same ID', async () => {
+    const { client, transport, store } = await setup();
+    await client.recordQuizAttempt({ quizId: 'q1', score: 10, answers: [] });
+    await client.recordQuizAttempt({ quizId: 'q2', score: 20, answers: [] });
+    await client.recordQuizAttempt({ quizId: 'q3', score: 30, answers: [] });
+    const [retry, applied, rejected] = await store.outbox(10);
+    transport.onPush = (changes) => changes.map((c) => c.changeId === retry.changeId
+      ? { changeId: c.changeId, status: 'rejected', reason: 'error' }
+      : c.changeId === rejected.changeId
+        ? { changeId: c.changeId, status: 'rejected', reason: 'invalid' }
+        : { changeId: c.changeId, status: 'applied', id: c.id, version: 1, serverVersion: 1 });
+    const first = await client.sync();
+    expect(first.retryable).toBe(1);
+    expect(first.pushed.applied).toBe(1);
+    expect(first.pushed.rejected).toBe(1);
+    expect(transport.pushCalls).toHaveLength(1);
+    expect(await store.outbox(10)).toEqual([retry]);
+    expect((await client.rejectedChanges()).map((c) => c.changeId)).toEqual([rejected.changeId]);
+    expect((await store.getRecord('quiz_attempt', applied.id))?.serverVersion).toBe(1);
+
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'applied', id: c.id, version: 1, serverVersion: 2 }));
+    const second = await client.sync();
+    expect(second.retryable).toBe(0);
+    expect(transport.pushCalls[1]).toEqual([retry]);
+    expect(await client.pendingCount()).toBe(0);
+  });
+
+  it('does not repeatedly push an error response in one sync', async () => {
+    const { client, transport, store } = await setup();
+    await client.recordProgress('html-1', 3);
+    const original = await store.outbox(1);
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'rejected', reason: 'error' }));
+    const report = await client.sync();
+    expect(report.retryable).toBe(1);
+    expect(transport.pushCalls).toHaveLength(1);
+    expect(await store.outbox(1)).toEqual(original);
+    expect(await client.rejectedChanges()).toEqual([]);
+  });
+
+  it('does not overwrite a project after an internal push error when pulling its server copy', async () => {
+    const { client, transport, store } = await setup();
+    await store.putRecord({ entity: 'project', id: 'p1', data: { name: 'old', files: {} }, deleted: false, version: 1, serverVersion: 1 });
+    await client.saveProject({ id: 'p1', name: 'local', files: { a: 'new' } });
+    await store.setMeta('cursor', 1);
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'rejected', reason: 'error' }));
+    transport.pullPages = [{ changes: [serverChange({ entity: 'project', id: 'p1', serverVersion: 2, data: { name: 'server', files: {}, version: 2 } })], nextSince: 2, hasMore: false }];
+    const report = await client.sync();
+    expect(report.retryable).toBe(1);
+    expect(report.deferred).toBe(true);
+    expect(await store.getMeta('cursor')).toBe(1);
+    expect((await client.listProjects())[0].data.name).toBe('local');
+    expect(await client.pendingCount()).toBe(1);
+  });
+
   it('removes a rejected change from the outbox and remembers why', async () => {
     const { client, transport } = await setup();
     await client.recordProgress('html-1', 3);
@@ -293,6 +523,69 @@ describe('reconciling with the server', () => {
     expect(await client.getProgress('js-1')).toMatchObject({ furthestStep: 9 });
   });
 
+  it('preserves a newer local save made as a pulled update is applied', async () => {
+    const store = new MemoryStore();
+    const { client, transport } = await setup(store);
+    await client.recordProgress('js-1', 1);
+    const id = (await store.outbox(1))[0].id;
+    transport.pullPages = [{
+      changes: [serverChange({ entity: 'lesson_progress', id, serverVersion: 105, data: { lessonId: 'js-1', furthestStep: 2, completed: false, version: 2 } })],
+      nextSince: 105, hasMore: false,
+    }];
+    const apply = store.applyPulledProgress.bind(store);
+    jest.spyOn(store, 'applyPulledProgress').mockImplementationOnce(async (remote) => {
+      await client.recordProgress('js-1', 9, true);
+      await apply(remote);
+    });
+    await client.sync();
+    expect(await client.getProgress('js-1')).toEqual({ lessonId: 'js-1', furthestStep: 9, completed: true });
+    expect(await client.pendingCount()).toBe(1);
+  });
+
+  it('does not overwrite a newer edit while applying a push acknowledgement', async () => {
+    const store = new MemoryStore();
+    const { client, transport } = await setup(store);
+    const id = await client.saveProject({ name: 'before', files: { a: 'old' } });
+    const update = store.updateRecordVersion.bind(store);
+    jest.spyOn(store, 'updateRecordVersion').mockImplementationOnce(async (...args) => {
+      await client.saveProject({ id, name: 'after', files: { a: 'new' } });
+      await update(...args);
+    });
+    // Stop before pull so this test isolates push acknowledgement from the still-open pull race.
+    jest.spyOn(transport, 'pull').mockRejectedValueOnce(new Error('offline'));
+    await expect(client.sync()).rejects.toThrow('offline');
+    expect((await client.listProjects())[0].data).toMatchObject({ name: 'after', files: { a: 'new' } });
+  });
+
+  it('defers a project pull when a local edit appears during the request, then retries without advancing the cursor', async () => {
+    const store = new MemoryStore();
+    const { client, transport } = await setup(store);
+    const id = 'project-1';
+    await store.putRecord({ entity: 'project', id, deleted: false, serverVersion: 4, version: 1, data: { name: 'old', files: {} } });
+    await store.setMeta('cursor', 4);
+    const remote = serverChange({ entity: 'project', id, serverVersion: 6, data: { name: 'remote', files: { a: 'remote' }, version: 2 } });
+    transport.pullPages = [{ changes: [remote], nextSince: 6, hasMore: false }];
+    const pull = transport.pull.bind(transport);
+    jest.spyOn(transport, 'pull').mockImplementationOnce(async (since) => {
+      await client.saveProject({ id, name: 'local', files: { a: 'new' } });
+      return pull(since);
+    });
+    const first = await client.sync();
+    expect(first.deferred).toBe(true);
+    expect(first.pulled).toBe(0);
+    expect(await store.getMeta('cursor')).toBe(4);
+    expect((await client.listProjects())[0].data.name).toBe('local');
+    expect(await client.pendingCount()).toBe(1);
+
+    transport.pullPages = [{ changes: [serverChange({ entity: 'project', id, serverVersion: 7, data: { name: 'local', files: { a: 'new' }, version: 2 } })], nextSince: 7, hasMore: false }];
+    const second = await client.sync();
+    expect(second.deferred).toBe(false);
+    expect(await client.pendingCount()).toBe(0);
+    expect(await store.getMeta('cursor')).toBe(7);
+    expect(transport.pullCalls).toEqual([4, 4]);
+    expect((await client.listProjects())[0].data.name).toBe('local');
+  });
+
   it('records the server version after a push so later project edits use the right base', async () => {
     const { client, transport, store } = await setup();
     const id = await client.saveProject({ name: 'Site', files: { a: '1' } });
@@ -307,6 +600,27 @@ describe('reconciling with the server', () => {
 });
 
 describe('with IndexedDB storage', () => {
+  it('retains a server-error change across restart and retries it unchanged', async () => {
+    const factory = new IDBFactory();
+    const transport = new FakeTransport();
+    const store = new IndexedDbStore('retry-error', factory);
+    const first = await SyncClient.create({ store, transport, uuid: sequentialUuid });
+    await first.recordQuizAttempt({ quizId: 'q1', score: 70, answers: ['a'] });
+    const original = await store.outbox(10);
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'rejected', reason: 'error' }));
+    expect((await first.sync()).retryable).toBe(1);
+    await store.close();
+
+    const reopened = new IndexedDbStore('retry-error', factory);
+    const second = await SyncClient.create({ store: reopened, transport, uuid: sequentialUuid });
+    expect(await reopened.outbox(10)).toEqual(original);
+    transport.onPush = (changes) => changes.map((c) => ({ changeId: c.changeId, status: 'applied', id: c.id, serverVersion: 9, version: 1 }));
+    await second.sync();
+    expect(transport.pushCalls[1]).toEqual(original);
+    expect(await second.pendingCount()).toBe(0);
+    await reopened.close();
+  });
+
   it('survives an app restart: queued work is still there and syncs afterwards', async () => {
     const factory = new IDBFactory();
     const transport = new FakeTransport();

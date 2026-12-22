@@ -35,7 +35,7 @@ export function StudioHome({ onSignOut }: { onSignOut: () => void }) {
   useEffect(() => { void load(); void loadMods(); }, [load, loadMods]);
   async function toggle(m: Mod) {
     setError(''); setOk('');
-    try { await api('PUT', `/studio/modules/${m.key}`, { enabled: !m.enabled }); clearModuleCache(); setOk(`${m.name} is now ${m.enabled ? 'off' : 'on'}. People see it within about 15 seconds.`); await loadMods(); } catch (e) { fail(e); }
+    try { await api('PUT', `/studio/modules/${m.key}`, { enabled: !m.enabled }); clearModuleCache(); setOk(`${m.name} is now ${m.enabled ? 'off' : 'on'}. Other devices may need to reconnect and refresh to see the change.`); await loadMods(); } catch (e) { fail(e); }
   }
 
   function show(d: Draft) { setOpen(d); setJson(JSON.stringify(d.content, null, 2)); setNote(''); }

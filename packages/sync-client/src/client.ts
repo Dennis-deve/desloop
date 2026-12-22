@@ -6,6 +6,8 @@ export interface SyncClientOptions {
   transport: Transport;
   now?: () => string;
   uuid?: () => string;
+  /** Optional cross-client lock shared by clients using the same local database. */
+  withSyncLock?: <T>(work: () => Promise<T>) => Promise<T>;
 }
 
 export type TrySyncResult = { ok: true; report: SyncReport } | { ok: false; offline: true };
@@ -31,7 +33,7 @@ export class SyncClient {
       deviceId = `device-${uuid().slice(0, 8)}`;
       await opts.store.setMeta('deviceId', deviceId);
     }
-    const syncer = new Syncer(opts.store, opts.transport, { deviceId, now });
+    const syncer = new Syncer(opts.store, opts.transport, { deviceId, now, withSyncLock: opts.withSyncLock });
     return new SyncClient(opts.store, syncer, now, uuid);
   }
 
@@ -39,23 +41,10 @@ export class SyncClient {
 
   /** Returns false when the learner is not further along than before, so nothing is queued. */
   async recordProgress(lessonId: string, furthestStep: number, completed = false): Promise<boolean> {
-    const existing = await this.findProgress(lessonId);
-    const step = Math.max(existing?.data.furthestStep ?? 0, furthestStep);
-    const done = Boolean(existing?.data.completed) || completed;
-    if (existing && step === existing.data.furthestStep && done === Boolean(existing.data.completed)) return false;
-
-    const id = existing?.id ?? this.uuid();
-    const data = { lessonId, furthestStep: step, completed: done };
-    await this.store.putRecord({
-      entity: 'lesson_progress',
-      id,
-      data,
-      deleted: false,
-      serverVersion: existing?.serverVersion ?? null,
-      version: existing?.version ?? 0,
+    return this.store.mutateProgress({
+      lessonId, furthestStep, completed,
+      recordId: this.uuid(), changeId: this.uuid(), clientUpdatedAt: this.now(),
     });
-    await this.queue({ entity: 'lesson_progress', op: 'upsert', id, data });
-    return true;
   }
 
   async getProgress(lessonId: string) {
@@ -77,8 +66,10 @@ export class SyncClient {
       answers: input.answers,
       attemptedAt: input.attemptedAt ?? this.now(),
     };
-    await this.store.putRecord({ entity: 'quiz_attempt', id, data, deleted: false, serverVersion: null, version: 0 });
-    await this.queue({ entity: 'quiz_attempt', op: 'upsert', id, data });
+    await this.store.putRecordAndEnqueue(
+      { entity: 'quiz_attempt', id, data, deleted: false, serverVersion: null, version: 0 },
+      this.makeChange({ entity: 'quiz_attempt', op: 'upsert', id, data }),
+    );
     return id;
   }
 
@@ -92,37 +83,17 @@ export class SyncClient {
   /** Create or edit a project. Several offline edits collapse into one queued change. */
   async saveProject(input: { id?: string; name: string; files: Record<string, string> }): Promise<string> {
     const id = input.id ?? this.uuid();
-    const existing = await this.store.getRecord('project', id);
-    const baseVersion = existing?.version ?? 0;
-
-    await this.store.putRecord({
-      entity: 'project',
-      id,
-      data: { name: input.name, files: input.files, conflictOf: existing?.data.conflictOf ?? null },
-      deleted: false,
-      serverVersion: existing?.serverVersion ?? null,
-      version: baseVersion,
+    // Replace the local record and pending edits in one store transaction. The new change id
+    // lets the server distinguish this edit from an older request whose reply was lost.
+    await this.store.mutateProject({
+      op: 'upsert', id, name: input.name, files: input.files,
+      changeId: this.uuid(), clientUpdatedAt: this.now(),
     });
-
-    // A newer edit replaces an older unsent one. It gets a new change id, so if the older one did
-    // reach the server and only its answer was lost, the worst case is a conflict copy, not lost work.
-    await this.dropPending('project', id);
-    await this.queue({ entity: 'project', op: 'upsert', id, baseVersion, data: { name: input.name, files: input.files } });
     return id;
   }
 
   async deleteProject(id: string): Promise<void> {
-    const existing = await this.store.getRecord('project', id);
-    if (!existing) return;
-    await this.dropPending('project', id);
-
-    if (existing.serverVersion === null) {
-      // The server never saw it, so there is nothing to delete there.
-      await this.store.deleteRecord('project', id);
-      return;
-    }
-    await this.store.putRecord({ ...existing, deleted: true });
-    await this.queue({ entity: 'project', op: 'delete', id, baseVersion: existing.version });
+    await this.store.mutateProject({ op: 'delete', id, changeId: this.uuid(), clientUpdatedAt: this.now() });
   }
 
   async listProjects(): Promise<LocalRecord[]> {
@@ -154,15 +125,18 @@ export class SyncClient {
     return this.syncer.rejected();
   }
 
+  conflictNotices() {
+    return this.syncer.conflictNotices();
+  }
+
+  dismissConflictNotices(changeIds: string[]) {
+    return this.syncer.dismissConflictNotices(changeIds);
+  }
+
   // ------------------------------------------------------------ internals
 
-  private async queue(change: Omit<OutboxChange, 'changeId' | 'clientUpdatedAt'>): Promise<void> {
-    await this.store.enqueue({ ...change, changeId: this.uuid(), clientUpdatedAt: this.now() });
+  private makeChange(change: Omit<OutboxChange, 'changeId' | 'clientUpdatedAt'>): OutboxChange {
+    return { ...change, changeId: this.uuid(), clientUpdatedAt: this.now() };
   }
 
-  private async dropPending(entity: OutboxChange['entity'], id: string): Promise<void> {
-    const pending = await this.store.outbox(Number.MAX_SAFE_INTEGER);
-    const stale = pending.filter((c) => c.entity === entity && c.id === id).map((c) => c.changeId);
-    await this.store.removeFromOutbox(stale);
-  }
 }
