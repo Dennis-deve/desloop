@@ -6,12 +6,15 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from .agents import MENTOR_PROMPT, build_graph
+from .course_agents import plan_course, write_lesson
+from .integrator import Brief, integrate
 from .designer import DesignerInvalid, DesignerUnavailable, design_lesson
 from .gateway import Gateway
 from .providers import OpenAICompatibleProvider
 from .safeguard import assess
 from . import voice
 from .retrieval import KnowledgeBase
+from .validate import validate as validate_reply
 
 
 def build_gateway() -> Gateway:
@@ -158,3 +161,105 @@ async def knowledge_sync(body: SyncIn, x_service_key: str | None = Header(defaul
 async def knowledge_stats(x_service_key: str | None = Header(default=None)):
     _check_key(x_service_key)
     return {"docs": len(kb.docs)}
+
+
+# ---------- course studio: prompt integrator and the course-building agents ----------
+class ToolIn(BaseModel):
+    key: str
+    name: str
+    category: str = ""
+    summary: str = ""
+    bands: list[str] = []
+    guide: list[str] = []
+
+
+class BriefIn(BaseModel):
+    course: str = Field(min_length=3, max_length=120)
+    goal: str = Field(default="", max_length=600)
+    band: Literal["7-12", "13-17", "adult", "all"] = "all"
+    level: Literal["beginner", "improver", "builder"] = "beginner"
+    weeks: int = Field(default=4, ge=1, le=12)
+    track: Literal["html", "css", "javascript", "python"] | None = None
+    lesson_title: str | None = Field(default=None, max_length=120)
+    objective: str | None = Field(default=None, max_length=300)
+    minutes: int | None = Field(default=None, ge=3, le=60)
+    practical: bool = False
+    prefer_tools: list[str] = []
+    earlier: list[str] = []
+    extra: str = Field(default="", max_length=2000)
+    tools: list[ToolIn] = []
+
+    def brief(self) -> Brief:
+        return Brief(course=self.course, goal=self.goal, band=self.band, level=self.level, weeks=self.weeks, track=self.track, lesson_title=self.lesson_title,
+                     objective=self.objective, minutes=self.minutes, practical=self.practical, tools=self.prefer_tools, earlier=self.earlier, extra=self.extra)
+
+
+class PromptIn(BriefIn):
+    component: Literal["course_plan", "lesson", "read", "try", "quiz", "practical", "real_life"]
+
+
+@app.post("/studio/prompt")
+async def studio_prompt(body: PromptIn, x_service_key: str | None = Header(default=None)):
+    """Shows exactly what a model would be told. Calls no model."""
+    _check_key(x_service_key)
+    return integrate(body.component, body.brief(), [t.model_dump() for t in body.tools]).as_dict()
+
+
+@app.post("/studio/plan")
+async def studio_plan(body: BriefIn, x_service_key: str | None = Header(default=None)):
+    _check_key(x_service_key)
+    try:
+        plan, source = await plan_course(gateway, body.brief(), [t.model_dump() for t in body.tools])
+    except DesignerUnavailable as err:
+        raise HTTPException(status_code=503, detail=str(err))
+    except DesignerInvalid as err:
+        raise HTTPException(status_code=502, detail=f"The model did not return a usable plan: {err}")
+    return {"plan": plan, "source": source}
+
+
+@app.post("/studio/lesson")
+async def studio_lesson(body: BriefIn, x_service_key: str | None = Header(default=None)):
+    """Plan item -> reviewed lesson draft (author, rules, critic, up to two repairs)."""
+    _check_key(x_service_key)
+    if not body.track or not body.lesson_title:
+        raise HTTPException(status_code=422, detail="track and lesson_title are required")
+    try:
+        lesson, source, report = await write_lesson(gateway, body.brief(), [t.model_dump() for t in body.tools])
+    except DesignerUnavailable as err:
+        raise HTTPException(status_code=503, detail=str(err))
+    except DesignerInvalid as err:
+        raise HTTPException(status_code=502, detail=f"The model did not return a valid lesson: {err}")
+    return {"lesson": lesson, "source": source, "review": report}
+
+
+# ---------- practical feedback agent ----------
+PRACTICAL_PROMPT = (
+    "You are an encouraging reviewer of a learner's first projects. You are shown the project brief, the tool used and what the learner brought back. "
+    "In at most {limit} words: say one specific thing they did well, then give ONE small idea to make it better or to try next, and say how that idea is used in real life. "
+    "Never rewrite their work, never write code for them, never ask for personal details, and never claim you opened a link (you cannot). {tone}"
+)
+FB_TONE = {"7-12": "Use very simple words and short sentences, with a warm voice.", "13-17": "Be clear, friendly and a little technical.", "adult": "Be respectful and practical, linked to work and real projects."}
+
+
+class FeedbackIn(BaseModel):
+    student_ref: str = Field(min_length=1, max_length=128)
+    age_band: Literal["7-12", "13-17", "adult"] | None = None
+    brief: str = Field(min_length=5, max_length=800)
+    tool: str = Field(min_length=3, max_length=40)
+    deliverable: str = Field(default="", max_length=200)
+    title: str = Field(default="", max_length=100)
+    code: str | None = Field(default=None, max_length=6000)
+    note: str | None = Field(default=None, max_length=2000)
+    link_checked: bool = False
+
+
+@app.post("/practical/feedback")
+async def practical_feedback(body: FeedbackIn, x_service_key: str | None = Header(default=None)):
+    _check_key(x_service_key)
+    limit = 70 if body.age_band == "7-12" else 110
+    work = body.code or body.note or ("(a link to their project, which was checked and exists)" if body.link_checked else "(a link to their project)")
+    q = f"Project brief: {body.brief}\nTool: {body.tool}\nTitle: {body.title}\nThey were asked to bring back: {body.deliverable}\nWhat they brought back:\n{work}"
+    system = PRACTICAL_PROMPT.format(limit=limit, tone=FB_TONE.get(body.age_band or "", FB_TONE["13-17"]))
+    a = await gateway.ask(body.student_ref, q, topic="practical", system_prompt=system, max_tokens=300, easy=True)
+    a, why = validate_reply(a, "mentor", body.age_band)
+    return {"text": a.text, "source": a.source, "degraded": a.degraded, "blocked_reason": why}

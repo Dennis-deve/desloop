@@ -66,6 +66,14 @@ export class StudioService {
     return row;
   }
 
+  /** Used by the course builder: stores an AI lesson (already checked against the schema) as a draft. */
+  async addAiDraft(adminId: string, lesson: Omit<Lesson, 'id' | 'order'>, ip?: string) {
+    const full: Lesson = { ...lesson, id: `${slug(lesson.title)}-${randomBytes(2).toString('hex')}`, order: await this.nextOrder() };
+    const row = await this.insert(adminId, full, 'ai');
+    await this.audit.log({ actorId: adminId, action: 'studio.generate', entity: 'lesson_draft', entityId: row.id, ip, meta: { track: lesson.track, course: lesson.course } });
+    return row;
+  }
+
   private async insert(adminId: string, lesson: Lesson, origin: 'ai' | 'manual') {
     const { rows } = await this.db.query(
       `insert into lesson_drafts (author_id, track, origin, content) values ($1, $2, $3, $4) returning *`,

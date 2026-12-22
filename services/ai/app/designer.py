@@ -47,7 +47,23 @@ class QuizStep(BaseModel):
         return self
 
 
-Step = Annotated[Union[ReadStep, TryStep, QuizStep], Field(discriminator="type")]
+class PracticalOption(BaseModel):
+    tool: str = Field(min_length=3, max_length=30)
+    steps: list[Annotated[str, Field(min_length=5, max_length=300)]] = Field(min_length=2, max_length=10)
+    deliverable: str = Field(min_length=5, max_length=200)
+    mustContain: list[Annotated[str, Field(min_length=1, max_length=80)]] | None = Field(default=None, max_length=10)
+    starter: str | None = Field(default=None, max_length=4000)
+
+
+class PracticalStep(BaseModel):
+    type: Literal["practical"]
+    title: str = Field(min_length=1, max_length=120)
+    brief: str = Field(min_length=20, max_length=800)
+    options: list[PracticalOption] = Field(min_length=1, max_length=4)
+    why: str = WHY
+
+
+Step = Annotated[Union[ReadStep, TryStep, QuizStep, PracticalStep], Field(discriminator="type")]
 
 
 class LessonDraft(BaseModel):

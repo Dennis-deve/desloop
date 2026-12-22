@@ -111,3 +111,6 @@ Company registration, hiring, equity, NDAs, school sales, pilots, funding, marke
 
 ## Practicals and projects
 Built: `practical` lesson step, tool deep links and how-to guides for all 24 tools, project submission with GitHub/Scratch/Hugging Face checks, parent notifications and view, public showcase pages. See `docs/PROJECTS.md`.
+
+## Course builder
+Built: prompt integrator, planner/author/reviewer agents, course plans, per-lesson and background generation as drafts, practical mentor feedback. See `docs/COURSE-BUILDER.md`.

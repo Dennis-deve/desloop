@@ -1,4 +1,7 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { APP_CONFIG, AppConfig } from '../config';
+import { ContentService } from '../content/content.service';
+import { MentorService } from '../mentor/mentor.service';
 import { randomBytes } from 'node:crypto';
 import { DatabaseService } from '../db/database.service';
 import { Band, toolByKey, toolsFor } from '../connect/environments';
@@ -16,7 +19,7 @@ const toolName = (k: string) => (k === 'inapp' ? 'the desloop editor' : toolByKe
 export class ProjectsService {
   /** Replaceable in tests. */
   fetcher: Fetcher = (...a) => fetch(...a);
-  constructor(private readonly db: DatabaseService, private readonly notify: NotifyService, private readonly audit: AuditService) {}
+  constructor(private readonly db: DatabaseService, private readonly notify: NotifyService, private readonly audit: AuditService, private readonly content: ContentService, private readonly mentor: MentorService, @Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
 
   /** Asks the tool's own public page whether the project is really there. Network trouble never blocks a child; the project is just marked unchecked. */
   async verify(kind: 'github' | 'scratch' | 'huggingface', ref: string): Promise<{ verified: boolean; detail: Record<string, unknown> }> {
@@ -70,7 +73,26 @@ export class ProjectsService {
       id = r.rows[0].id;
     }
     await this.tellParents(userId, p.name, d.title, d.tool, id);
-    return { id, kind, verified, url };
+    const feedback = await this.feedback(userId, p.band, d, kind, text, verified);
+    return { id, kind, verified, url, feedback };
+  }
+
+  /** The practical-feedback agent gives one warm, specific comment on what was brought back. Best effort: a slow or missing AI never blocks saving. */
+  private async feedback(userId: string, band: string, d: SubmitInput, kind: string, text: string | null, verified: boolean): Promise<string | null> {
+    if (!this.cfg.aiServiceUrl) return null;
+    const step: any = d.lessonId ? this.content.all().find((l) => l.id === d.lessonId)?.steps[d.stepIndex ?? -1] : undefined;
+    if (step?.type !== 'practical') return null;
+    const opt = step.options.find((o: any) => o.tool === d.tool);
+    try {
+      const res = await this.fetcher(`${this.cfg.aiServiceUrl}/practical/feedback`, {
+        method: 'POST', headers: { 'content-type': 'application/json', ...(this.cfg.aiServiceKey ? { 'x-service-key': this.cfg.aiServiceKey } : {}) },
+        body: JSON.stringify({ student_ref: this.mentor.studentRef(userId), age_band: band, brief: step.brief, tool: d.tool, deliverable: opt?.deliverable ?? '', title: d.title, code: kind === 'code' ? text : undefined, note: kind === 'note' ? text : d.note, link_checked: verified }),
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (!res.ok) return null;
+      const j = (await res.json()) as { text?: string; degraded?: boolean };
+      return j.text && !j.degraded ? j.text.slice(0, 800) : null;
+    } catch { return null; }
   }
 
   /** Linked parents hear about each new project once. */
