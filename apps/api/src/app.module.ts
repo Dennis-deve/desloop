@@ -24,6 +24,7 @@ import { NotifyModule } from './notify/notify.module';
 import { PathModule } from './path/path.module';
 import { ConnectModule } from './connect/connect.module';
 import { ProjectsModule } from './projects/projects.module';
+import { RetentionModule } from './retention/retention.module';
 import { OlympiadsModule } from './olympiads/olympiads.module';
 import { StaffModule } from './staff/staff.module';
 import { StaffGuard } from './staff/staff.guard';
@@ -53,7 +54,7 @@ import { SyncModule } from './sync/sync.module';
     SchoolModule,
     BillingModule,
     StudioModule,
-    StaffModule, PathModule, NotifyModule, ConnectModule, ProjectsModule, OlympiadsModule,
+    StaffModule, PathModule, NotifyModule, ConnectModule, ProjectsModule, RetentionModule, OlympiadsModule,
     AccountModule,
     InsightsModule,
     GrowModule,

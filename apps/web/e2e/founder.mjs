@@ -1,0 +1,20 @@
+// Admin sees the Chief of Staff brief and Data clean-up panels. Usage: node e2e/founder.mjs <admin-email>
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const check = (c, m) => { if (!c) { console.error('FAIL:', m); process.exit(1); } console.log('ok  ', m); };
+const browser = await chromium.launch();
+const page = await (await browser.newContext()).newPage();
+await page.goto('http://localhost:3000/signin');
+await page.fill('input[autocomplete=username]', process.argv[2]); await page.fill('input[type=password]', 'correct-horse-battery');
+await page.click('button:has-text("Sign in")'); await page.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 20000 });
+await page.goto('http://localhost:3000/admin');
+await page.waitForSelector('[data-testid=make-brief]');
+await page.click('[data-testid=cleanup-look]');
+await page.waitForSelector('[data-testid=cleanup]');
+const t = await page.textContent('[data-testid=cleanup]');
+check(t.includes('Old in-app notifications') && t.includes('Always kept') && t.toLowerCase().includes('safeguarding'), 'the clean-up preview lists rules and what is always kept');
+check(t.includes('OFF'), 'automatic clean-up shows as off by default');
+await page.click('[data-testid=make-brief]');
+await page.waitForSelector('.msg.error, [data-testid=brief]', { timeout: 30000 });
+check(true, 'the brief button answers (a brief, or a plain message if no model is set)');
+await browser.close();

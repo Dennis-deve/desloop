@@ -161,3 +161,20 @@ def test_studio_gateway_is_separate_and_can_use_its_own_models(monkeypatch):
     own = m.build_studio_gateway(learner)
     assert [p.name for p in own.providers] == ["studio"]
     assert learner.providers[0].name == "scripted"  # learner chats are untouched
+
+
+def test_chief_of_staff_brief_flags_invented_numbers(monkeypatch):
+    import app.main as m
+    metrics = {"users": {"parent": 12}, "openSafeguardingCases": {"high": 2}, "learning": {"completionRate": 41}}
+    assert m.ungrounded_numbers("12 parents, 2 high cases, 41% done. Three things: do 3.", metrics) == []
+    assert m.ungrounded_numbers("Revenue grew 87% to 5400.", metrics) == ["5400", "87"]
+    good = Scripted(["What the numbers say\n12 parents. Needs your attention\n2 high cases. Three things to do this week\n..."])
+    monkeypatch.setattr(m, "studio_gateway", Gateway(providers=[good], system_prompt="x"))
+    c = TestClient(app)
+    r = c.post("/studio/brief", json={"metrics": metrics}).json()
+    assert r["warnings"] == [] and "safeguarding" in good.prompts[0][0]["content"]
+    bad = Scripted(["Growth of 87% this week."])
+    monkeypatch.setattr(m, "studio_gateway", Gateway(providers=[bad], system_prompt="x"))
+    assert c.post("/studio/brief", json={"metrics": metrics}).json()["warnings"]
+    monkeypatch.setattr(m, "studio_gateway", Gateway(providers=[], system_prompt="x"))
+    assert c.post("/studio/brief", json={"metrics": metrics}).status_code == 503

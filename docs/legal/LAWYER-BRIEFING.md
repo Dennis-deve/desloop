@@ -35,4 +35,4 @@
 - Cases hold no message text. The AI adviser can only raise risk and can never close a case.
 - Card data is never stored. Tax IDs and account numbers are encrypted at rest.
 - Deletion anonymises the account. Data export is built.
-- Not built: automated retention deletion, email or SMS notices, hard age verification.
+- Not built: automated deletion of learner, financial and safeguarding records (only short-lived operational data is cleaned up, off by default), email or SMS notices, hard age verification.

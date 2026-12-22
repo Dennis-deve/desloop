@@ -46,7 +46,7 @@ We do not give recruiters or investors anyone's email unless that person chose t
 We keep a small, restricted record of safety concerns. Moderators see low and medium cases. Only the named safeguarding lead can see who a case is about and contact a child's parent, and each time they do it is logged. See `docs/SAFEGUARDING-POLICY.md`.
 
 ## 7. How long we keep data
-These periods are our **proposal** and need the lawyer's agreement. [They are not yet automated. Deletion today is on request or by account deletion.]
+These periods are our **proposal** and need the lawyer's agreement. [Only short-lived operational data (old login tokens, old notifications, sent emails and texts) is cleaned up automatically, once switched on. The periods below are not yet automated. Deletion today is on request or by account deletion.]
 - Learner records: while the account is open, and up to 7 years after for school-linked records.
 - Financial and payout records: 10 years (tax and audit).
 - Audit logs: 5 years.

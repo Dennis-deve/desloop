@@ -35,6 +35,9 @@ services:
         sync: false
       - key: PUBLIC_API_URL
         sync: false
+      # Daily clean-up of old login tokens, notifications and sent emails. Preview in Admin first, then set to true.
+      - key: RETENTION_ENABLED
+        value: "false"
       # The AI service below. Use the same AI_SERVICE_KEY value in both places.
       - key: AI_SERVICE_URL
         sync: false

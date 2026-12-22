@@ -15,4 +15,5 @@ export class InsightsController {
   @HttpCode(200) @Post('notifications/:id/read') read(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.i.markRead(u.id, id); }
   @Roles('parent') @Get('insights/weekly/:childId') weekly(@CurrentUser() u: AuthUser, @Param('childId', ParseUUIDPipe) id: string) { return this.i.weekly(u.id, id); }
   @Roles('platform_admin') @Get('insights/founder') founder() { return this.i.founder(); }
+  @Roles('platform_admin') @Throttle({ default: { limit: 5, ttl: 60_000 } }) @HttpCode(200) @Post('insights/brief') brief() { return this.i.brief(); }
 }

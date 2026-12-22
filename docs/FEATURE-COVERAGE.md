@@ -117,3 +117,6 @@ Built: prompt integrator, planner/author/reviewer agents, course plans, per-less
 
 ## First week and staging
 Built: first-week checklist card with a 30-second tour (`/notify/first-week`), a matching gentle nudge, a separate model for the Course builder (`AI_STUDIO_*`), `scripts/smoke.mjs` and `docs/STAGING-CHECKLIST.md`.
+
+## Founder tools and data clean-up
+Built: Chief of Staff brief (`POST /insights/brief`; counts only go to the AI; numbers not in the data are flagged), and a data clean-up job for operational data with preview, daily run (off by default, `RETENTION_ENABLED`), audit trail. **Not automated, needs your lawyer first:** deletion of learner, financial, payout and safeguarding records. Still not built: the other Phase 3 agents (Recruitment Matching, Marketplace Assistant, Community Manager, Video Production), school invoices, certification exam fees, data warehouse.
