@@ -42,6 +42,10 @@ export interface AppConfig {
   dataEncryptionKey: string;
   /** Moderators and safeguarding leads must have two-step sign-in on before they can use staff tools. */
   staffRequireMfa: boolean;
+  /** Runs the daily clean-up of operational data. Off until you switch it on; preview first with Admin → Data clean-up. */
+  retentionEnabled: boolean;
+  /** Delete audit-log rows older than this many days. 0 = never. Only set once your lawyer confirms the period (proposed: 1825 days / 5 years). */
+  retentionAuditDays: number;
   /** People must give payout and tax details before they can be paid (referrals) or list paid items (marketplace). */
   requirePayeeProfile: boolean;
   vapidPublicKey: string | null;
@@ -143,6 +147,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     referralMinPayoutMinor: int(env.REFERRAL_MIN_PAYOUT_MINOR, 5000),
     dataEncryptionKey: env.DATA_ENCRYPTION_KEY && env.DATA_ENCRYPTION_KEY.length >= 32 ? env.DATA_ENCRYPTION_KEY : jwtSecret,
     staffRequireMfa: bool(env.STAFF_REQUIRE_MFA, false),
+    retentionEnabled: bool(env.RETENTION_ENABLED, false),
+    retentionAuditDays: int(env.RETENTION_AUDIT_DAYS, 0),
     requirePayeeProfile: bool(env.REQUIRE_PAYEE_PROFILE, true),
     vapidPublicKey: env.VAPID_PUBLIC_KEY || null,
     vapidPrivateKey: env.VAPID_PRIVATE_KEY || null,

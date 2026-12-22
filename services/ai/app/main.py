@@ -1,3 +1,5 @@
+import json
+import re
 import hmac
 import os
 from typing import Literal
@@ -277,3 +279,53 @@ async def practical_feedback(body: FeedbackIn, x_service_key: str | None = Heade
     a = await gateway.ask(body.student_ref, q, topic="practical", system_prompt=system, max_tokens=300, easy=True)
     a, why = validate_reply(a, "mentor", body.age_band)
     return {"text": a.text, "source": a.source, "degraded": a.degraded, "blocked_reason": why}
+
+
+# ---------- Chief of Staff: a plain-words brief for the founder from dashboard numbers ----------
+BRIEF_PROMPT = (
+    "You are the chief of staff for the founder of desloop Academy, a tech school for children and adults in Africa. "
+    "You are given the platform's numbers as JSON (counts only, no personal data). Write a short brief in plain words with exactly these three headings: "
+    "'What the numbers say', 'Needs your attention', 'Three things to do this week'. "
+    "Rules: use ONLY numbers that appear in the JSON; never invent a figure, cause or trend; if a number is zero or missing say what that may mean without guessing; "
+    "open safeguarding cases always come first under 'Needs your attention'; keep it under 220 words; be direct and kind, no hype."
+)
+NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _flat_numbers(x) -> set[str]:
+    out: set[str] = set()
+    if isinstance(x, dict):
+        for v in x.values():
+            out |= _flat_numbers(v)
+    elif isinstance(x, list):
+        for v in x:
+            out |= _flat_numbers(v)
+    elif isinstance(x, (int, float)) and not isinstance(x, bool):
+        out |= {str(int(x)) if float(x).is_integer() else str(x)}
+    return out
+
+
+def ungrounded_numbers(text: str, metrics: dict) -> list[str]:
+    """Numbers in the brief that are not in the data (1 to 3 are allowed: 'three things', 'week 1')."""
+    known = _flat_numbers(metrics)
+    bad = []
+    for n in NUM.findall(text):
+        n = n.replace(",", "")
+        if n in known or n in {"1", "2", "3", "7", "30"}:
+            continue
+        bad.append(n)
+    return sorted(set(bad))
+
+
+class BriefMetrics(BaseModel):
+    metrics: dict
+
+
+@app.post("/studio/brief")
+async def studio_brief(body: BriefMetrics, x_service_key: str | None = Header(default=None)):
+    _check_key(x_service_key)
+    a = await studio_gateway.ask("studio", json.dumps(body.metrics)[:6000], topic="brief", system_prompt=BRIEF_PROMPT, max_tokens=600)
+    if a.degraded:
+        raise HTTPException(status_code=503, detail="No AI model is available right now")
+    bad = ungrounded_numbers(a.text, body.metrics)
+    return {"text": a.text, "source": a.source, "warnings": [f"The brief mentions {', '.join(bad)}, which is not in the data. Check before relying on it."] if bad else []}

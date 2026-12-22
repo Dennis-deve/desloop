@@ -1,4 +1,5 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadGatewayException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { APP_CONFIG, AppConfig } from '../config';
 import { randomInt } from 'node:crypto';
 import { NotifyService } from '../notify/notify.service';
 import { ContentService } from '../content/content.service';
@@ -15,7 +16,9 @@ const isoWeek = (d = new Date()) => {
 
 @Injectable()
 export class InsightsService {
-  constructor(private readonly db: DatabaseService, private readonly content: ContentService, private readonly notify: NotifyService) {}
+  constructor(private readonly db: DatabaseService, private readonly content: ContentService, private readonly notify: NotifyService, @Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
+  /** Replaceable in tests. */
+  fetcher: typeof fetch = (...a) => fetch(...a);
 
   // ---------------- Certificates ----------------
   /** A track is earned when every lesson in it is complete. Issued once, checked with a public code. */
@@ -125,5 +128,19 @@ export class InsightsService {
       openSafeguardingCases: Object.fromEntries(cases.map((c: any) => [c.risk, c.n])),
       referrals: ref,
     };
+  }
+
+  /** The Chief of Staff agent: the founder numbers (counts only, no personal data) turned into a short plain-words brief. */
+  async brief() {
+    if (!this.cfg.aiServiceUrl) throw new ServiceUnavailableException('The AI service is not configured');
+    const metrics = await this.founder();
+    let res: Response;
+    try {
+      res = await this.fetcher(`${this.cfg.aiServiceUrl}/studio/brief`, { method: 'POST', headers: { 'content-type': 'application/json', ...(this.cfg.aiServiceKey ? { 'x-service-key': this.cfg.aiServiceKey } : {}) }, body: JSON.stringify({ metrics }), signal: AbortSignal.timeout(60_000) });
+    } catch { throw new ServiceUnavailableException('The AI service could not be reached'); }
+    if (res.status === 503) throw new ServiceUnavailableException('No AI model is available right now');
+    if (!res.ok) throw new BadGatewayException('The AI did not produce a brief');
+    const j = (await res.json()) as { text: string; source: string; warnings: string[] };
+    return { text: j.text, warnings: j.warnings ?? [], generatedAt: metrics.generatedAt, metrics };
   }
 }
