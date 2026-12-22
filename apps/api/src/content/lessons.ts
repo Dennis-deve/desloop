@@ -1,7 +1,7 @@
 import { Lesson } from './content.types';
 
 /** Bump when any lesson changes so devices know to refresh their saved copy. */
-export const CONTENT_VERSION = 3;
+export const CONTENT_VERSION = 5;
 
 export const LESSONS: Lesson[] = [
   {
@@ -34,6 +34,7 @@ export const LESSONS: Lesson[] = [
         instructions: 'Make a big heading that says Hello using the <h1> tag.',
         starter: '<!-- type your heading below -->\n',
         mustContain: ['<h1>', '</h1>', 'hello'],
+        validation: { kind: 'html', elements: [{ tag: 'h1', textIncludes: 'hello', requireClosingTag: true }] },
         why: 'Headings are how news sites and shops show big titles, so people know what a page is about.',
       },
       { type: 'quiz', question: 'Which tag makes a paragraph?', choices: ['<p>', '<h1>', '<img>'], answer: 0, explain: '<p> holds a paragraph of text. <h1> is a heading and <img> shows a picture.' },
@@ -43,6 +44,7 @@ export const LESSONS: Lesson[] = [
         instructions: 'Under your heading, add a paragraph about yourself using <p>.',
         starter: '<h1>Hello</h1>\n',
         mustContain: ['<h1>', '<p>', '</p>'],
+        validation: { kind: 'html', elements: [{ tag: 'h1' }, { tag: 'p', requireClosingTag: true }] },
         why: 'Paragraphs are the words people read on every site: menus, stories and instructions.',
       },
       { type: 'quiz', question: 'What does the closing tag </p> do?', choices: ['Starts a paragraph', 'Ends the paragraph', 'Makes text bold'], answer: 1, explain: 'The slash means "end". Every opening tag needs its closing tag so the browser knows where the element stops.' },
@@ -91,6 +93,7 @@ export const LESSONS: Lesson[] = [
         instructions: 'Change the heading colour to red by adding a style rule.',
         starter: '<style>\n  /* write your rule here */\n</style>\n<h1>My page</h1>\n',
         mustContain: ['h1', 'color', 'red'],
+        validation: { kind: 'css', declarations: [{ selector: 'h1', property: 'color', value: 'red' }] },
         why: 'Shops use colour to catch your eye. A red sale heading is noticed faster than a grey one.',
       },
       {
@@ -105,6 +108,7 @@ export const LESSONS: Lesson[] = [
         instructions: 'Make your paragraph text 24px.',
         starter: '<style>\n  p { }\n</style>\n<p>Big words</p>\n',
         mustContain: ['font-size', '24px'],
+        validation: { kind: 'css', declarations: [{ selector: 'p', property: 'font-size', value: '24px' }] },
         why: 'Websites make important words bigger so you notice them, like prices, warnings and titles.',
       },
       { type: 'quiz', question: 'Which property changes the size of text?', choices: ['font-size', 'text-color', 'size-font'], answer: 0, explain: 'font-size sets the size. color sets the colour of text.' },
