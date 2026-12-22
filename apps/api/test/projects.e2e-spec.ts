@@ -74,6 +74,24 @@ describe('projects', () => {
     expect(seen.body.projects[0].verified).toBe(true);
   });
 
+  it('the practical-feedback agent comments when the AI is on, and never blocks saving when it is not', async () => {
+    const kid = await studentFixture(t.baseUrl, 'pf@example.com', 'kid_fb');
+    const svc = t.app.get(ProjectsService);
+    const cfg = (svc as any).cfg; cfg.aiServiceUrl = 'http://ai.test';
+    const bodies: any[] = [];
+    svc.fetcher = (async (u: any, init: any) => { bodies.push({ u: String(u), b: init?.body && JSON.parse(init.body) }); return jsonRes({ text: 'Nice clear heading! Try a second paragraph.', degraded: false }); }) as any;
+    const lessonId = 'html-intro'; const stepIndex = (await import('../src/content/lessons')).LESSONS.find((l) => l.id === lessonId)!.steps.findIndex((s: any) => s.type === 'practical');
+    const r = await call('POST', '/projects', kid.student.accessToken, { tool: 'inapp', title: 'About me', code: '<h1>About me</h1><p>Hi</p>', lessonId, stepIndex });
+    expect(r.body.feedback).toMatch(/clear heading/);
+    expect(bodies[0].u).toMatch(/practical\/feedback$/);
+    expect(bodies[0].b.brief).toMatch(/small project/);
+    expect(bodies[0].b.student_ref).not.toMatch(/-/); // a pseudonym, never the user id
+    svc.fetcher = (async () => { throw new Error('down'); }) as any;
+    const r2 = await call('POST', '/projects', kid.student.accessToken, { tool: 'inapp', title: 'Again', code: '<h1>Again</h1>', lessonId, stepIndex });
+    expect(r2.status).toBe(201); expect(r2.body.feedback).toBeNull();
+    cfg.aiServiceUrl = '';
+  });
+
   it('refuses missing projects, private repos, wrong links and tools for the wrong age', async () => {
     const kid = await studentFixture(t.baseUrl, 'p2@example.com', 'kid_two');
     const tok = kid.student.accessToken;

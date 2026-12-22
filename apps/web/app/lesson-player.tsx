@@ -195,7 +195,7 @@ function PracticalStep({ step, lessonId, index, onDone, last }: { step: Extract<
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
   const [code, setCode] = useState('');
-  const [saved, setSaved] = useState<{ verified: boolean } | null>(null);
+  const [saved, setSaved] = useState<{ verified: boolean; feedback?: string | null } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => { setOnline(navigator.onLine); const f = () => setOnline(navigator.onLine); window.addEventListener('online', f); window.addEventListener('offline', f); return () => { window.removeEventListener('online', f); window.removeEventListener('offline', f); }; }, []);
@@ -252,7 +252,7 @@ function PracticalStep({ step, lessonId, index, onDone, last }: { step: Extract<
         <label>Name your project<input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} placeholder={step.title} style={{ width: '100%' }} /></label>
 
         {saved ? (
-          <><p role="status" className="msg ok pop" data-testid="project-saved">🎉 Saved to your projects{saved.verified ? ' and checked' : ''}. {saved.verified ? '' : 'Your parent or teacher can still see it.'}</p><button onClick={onDone}>{last ? 'Finish' : 'Next'}</button></>
+          <><p role="status" className="msg ok pop" data-testid="project-saved">🎉 Saved to your projects{saved.verified ? ' and checked' : ''}. {saved.verified ? '' : 'Your parent or teacher can still see it.'}</p>{saved.feedback && <p className="card" data-testid="practical-feedback">🤖 <b>Mentor says:</b> {saved.feedback}</p>}<button onClick={onDone}>{last ? 'Finish' : 'Next'}</button></>
         ) : (
           <button onClick={save} disabled={busy || !online} data-testid="save-project">{busy ? 'Saving…' : 'Save my project'}</button>
         )}
