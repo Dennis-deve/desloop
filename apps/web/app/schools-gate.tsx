@@ -11,7 +11,9 @@ export function SchoolsGate({ children, onSignOut }: { children: ReactNode; onSi
   return (
     <>
       <Header title="desloop Schools" name={loadTokens()?.displayName} onSignOut={onSignOut} />
-      <p className="msg info" role="status">The schools area is switched off right now. Please check back soon.</p>
+      <p className="msg info" role="status">{mods.known
+        ? 'The schools area is not available for this account right now.'
+        : 'Connect to check whether the schools area is available for this account.'}</p>
     </>
   );
 }

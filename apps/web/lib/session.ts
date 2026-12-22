@@ -9,7 +9,10 @@ interface Tokens {
   displayName?: string;
 }
 
-const KEY = 'desloop.session';
+export const SESSION_STORAGE_KEY = 'desloop.session';
+const KEY = SESSION_STORAGE_KEY;
+// Detect sign-out/sign-in even if a session is replaced with identical tokens in this tab.
+let sessionRevision = 0;
 
 // Known trade-off: tokens live in localStorage because offline use needs them without a server round trip.
 // This is exposed to XSS, so keep the CSP strict and avoid dangerouslySetInnerHTML.
@@ -23,6 +26,7 @@ export function loadTokens(): Tokens | null {
 }
 
 export function saveTokens(t: Tokens | null) {
+  sessionRevision++;
   try {
     if (t) localStorage.setItem(KEY, JSON.stringify(t));
     else localStorage.removeItem(KEY);
@@ -40,31 +44,53 @@ function expiresSoon(jwt: string, marginSeconds = 30): boolean {
   }
 }
 
-let refreshing: Promise<Tokens | null> | null = null;
+let refreshing: { revision: number; accessToken: string; refreshToken: string; promise: Promise<Tokens | null> } | null = null;
 
-async function refresh(current: Tokens): Promise<Tokens | null> {
-  // One refresh at a time: refresh tokens are single use, so a second parallel call would look like a replay.
-  refreshing ??= (async () => {
-    try {
-      const res = await fetch(`${API_URL}/auth/refresh`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ refreshToken: current.refreshToken }),
-      });
-      if (res.status === 401) {
-        saveTokens(null);
-        return null;
-      }
-      if (!res.ok) throw new Error('refresh failed');
-      const body = (await res.json()) as Tokens;
-      const next = { accessToken: body.accessToken, refreshToken: body.refreshToken, role: current.role, displayName: current.displayName };
-      saveTokens(next);
-      return next;
-    } finally {
-      refreshing = null;
+function isCurrentSession(current: Tokens, revision: number): boolean {
+  const saved = loadTokens();
+  return sessionRevision === revision && saved?.accessToken === current.accessToken && saved?.refreshToken === current.refreshToken;
+}
+
+async function refresh(current: Tokens, revision: number): Promise<Tokens | null> {
+  // Single-use refresh tokens must not be sent twice by overlapping requests in this tab.
+  if (refreshing?.revision === revision && refreshing.accessToken === current.accessToken && refreshing.refreshToken === current.refreshToken) {
+    return refreshing.promise;
+  }
+  const performRefresh = async () => {
+    // Another tab may have refreshed or replaced this session while we waited.
+    // Never send a refresh token after that: reuse revokes the whole token family.
+    if (!isCurrentSession(current, revision)) return null;
+    const res = await fetch(`${API_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: current.refreshToken }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (res.status === 401) {
+      if (isCurrentSession(current, revision)) saveTokens(null);
+      return null;
     }
-  })();
-  return refreshing;
+    if (!res.ok) throw new Error('refresh failed');
+    const body = (await res.json()) as Tokens;
+    // A late response must not restore a signed-out session or overwrite a newer account.
+    if (!isCurrentSession(current, revision)) return null;
+    const next = { accessToken: body.accessToken, refreshToken: body.refreshToken, role: current.role, displayName: current.displayName };
+    saveTokens(next);
+    return next;
+  };
+  // Web Locks serializes rotation across tabs on browsers that support it. Without it,
+  // the existing same-tab single flight still applies, but cross-tab races remain.
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  const promise: Promise<Tokens | null> = (async () => locks
+    ? await locks.request('desloop-session-refresh-v1', { mode: 'exclusive' }, performRefresh)
+    : await performRefresh())();
+  const operation = { revision, accessToken: current.accessToken, refreshToken: current.refreshToken, promise };
+  refreshing = operation;
+  try {
+    return await promise;
+  } finally {
+    if (refreshing === operation) refreshing = null;
+  }
 }
 
 /** Returns a usable access token, refreshing it first when needed. Empty string means "signed out". */
@@ -72,11 +98,14 @@ export async function getAccessToken(): Promise<string> {
   const tokens = loadTokens();
   if (!tokens) return '';
   if (!expiresSoon(tokens.accessToken)) return tokens.accessToken;
+  const revision = sessionRevision;
   try {
-    return (await refresh(tokens))?.accessToken ?? '';
+    const next = await refresh(tokens, revision);
+    const saved = loadTokens();
+    return next && saved?.accessToken === next.accessToken && saved?.refreshToken === next.refreshToken ? next.accessToken : '';
   } catch {
-    // Offline: hand back the old token. The request will fail as a network error and stay queued.
-    return tokens.accessToken;
+    // Only return the old token while it still belongs to the current session.
+    return isCurrentSession(tokens, revision) ? tokens.accessToken : '';
   }
 }
 

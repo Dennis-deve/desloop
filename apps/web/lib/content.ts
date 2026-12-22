@@ -1,4 +1,6 @@
 import { API_URL, getAccessToken } from './session';
+import { fetchContentJson } from './content-fetch';
+import { openContentCache } from './content-cache';
 
 export interface RealLife { whatItIs: string; whatItDoes: string; whereUsed: string[]; youCouldBuild: string }
 
@@ -14,34 +16,12 @@ export interface CatalogEntry { id: string; title: string; track: string; order:
 export interface Catalog { contentVersion: number; lessons: CatalogEntry[] }
 export interface Lesson { id: string; title: string; track: string; realLife: RealLife; steps: Step[] }
 
-const CACHE = 'desloop-content-v1';
-
-async function cacheOpen(): Promise<Cache | null> {
-  try { return 'caches' in globalThis ? await caches.open(CACHE) : null; } catch { return null; }
-}
-
-/** Network first so learners get updates; the saved copy answers when there is no connection. */
+/** Network first, with an account-scoped offline copy. */
 async function getJson<T>(path: string): Promise<T> {
   const url = API_URL + path;
-  const cache = await cacheOpen();
-  try {
-    const token = await getAccessToken();
-    const res = await fetch(url, { headers: token ? { authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(10_000) });
-    if (res.ok) {
-      await cache?.put(url, res.clone());
-      return (await res.json()) as T;
-    }
-    if (res.status === 401) throw new Error('auth');
-  } catch (err) {
-    if ((err as Error).message === 'auth') {
-      const hit = await cache?.match(url);
-      if (hit) return (await hit.json()) as T;
-      throw err;
-    }
-  }
-  const hit = await cache?.match(url);
-  if (hit) return (await hit.json()) as T;
-  throw new Error('offline-and-not-saved');
+  const token = await getAccessToken();
+  const cache = await openContentCache(token, 'caches' in globalThis ? caches : null);
+  return fetchContentJson<T>(url, token, cache);
 }
 
 export const getCatalog = () => getJson<Catalog>('/content/catalog');
