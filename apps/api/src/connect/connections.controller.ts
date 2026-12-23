@@ -18,7 +18,7 @@ export class ConnectionsController {
       { name: 'judge0', configured: !!c.judge0.url, how: 'JUDGE0_URL (Java, C++ and more)' },
       { name: 'ai', configured: !!this.cfg.aiServiceUrl, how: 'AI_SERVICE_URL (mentor and voice)' },
       { name: 'email', configured: !!c.mail.provider, how: 'RESEND_API_KEY and MAIL_FROM' },
-      { name: 'sms', configured: !!c.sms.provider, how: "AT_API_KEY and AT_USERNAME (Africa's Talking)" },
+      { name: 'sms', configured: !!c.sms.provider, how: "ARKESEL_API_KEY and ARKESEL_SENDER (Arkesel), or AT_API_KEY and AT_USERNAME (Africa's Talking)" },
       { name: 'google', configured: !!c.sso.google, how: 'OIDC_GOOGLE_CLIENT_ID and _SECRET' },
       { name: 'microsoft', configured: !!c.sso.microsoft, how: 'OIDC_MICROSOFT_CLIENT_ID and _SECRET' },
       { name: 'apple', configured: !!c.sso.apple, how: 'OIDC_APPLE_CLIENT_ID and _SECRET' },
@@ -42,7 +42,7 @@ export class ConnectionsController {
       case 'judge0': r = await get(`${c.judge0.url}/about`, { headers: c.judge0.key ? { 'X-Auth-Token': c.judge0.key } : {} }); break;
       case 'ai': r = await get(`${this.cfg.aiServiceUrl}/health`); break;
       case 'email': r = await get('https://api.resend.com/domains', { headers: { authorization: `Bearer ${c.mail.apiKey}` } }); break;
-      case 'sms': r = await get(`https://api.africastalking.com/version1/user?username=${encodeURIComponent(c.sms.username)}`, { headers: { apiKey: c.sms.apiKey, accept: 'application/json' } }); break;
+      case 'sms': r = c.sms.provider === 'arkesel' ? await get('https://sms.arkesel.com/api/v2/clients/balance-details', { headers: { 'api-key': c.sms.apiKey } }) : await get(`https://api.africastalking.com/version1/user?username=${encodeURIComponent(c.sms.username)}`, { headers: { apiKey: c.sms.apiKey, accept: 'application/json' } }); break;
       case 'google': r = await get('https://accounts.google.com/.well-known/openid-configuration'); break;
       case 'microsoft': r = await get('https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration'); break;
       case 'apple': r = await get('https://appleid.apple.com/.well-known/openid-configuration'); break;

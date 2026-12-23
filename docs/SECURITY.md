@@ -18,5 +18,5 @@
 - Access tokens sit in browser storage so offline use works. A cross-site-scripting bug would expose them; the strict CSP is the main defence. Keep `dangerouslySetInnerHTML` out of the code.
 - The signed-in app is an empty HTML shell that draws itself in the browser (the public pages are server-drawn so Google can read them). This hides the page's HTML, not its JavaScript. Anyone can still read the JavaScript. Real security is on the server.
 - One known audit warning remains for `zod` 3 (needs a major upgrade); request bodies are capped at 2 MB, which limits it.
-- Provider sign-in, Judge0, Whisper, Coqui, Resend and Africa's Talking are written to their documented interfaces and tested with stand-ins, not against the live services.
+- Provider sign-in, Judge0, Whisper, Coqui, Resend, Arkesel and Africa's Talking are written to their documented interfaces and tested with stand-ins, not against the live services.
 - Run `npm audit` and update dependencies regularly.

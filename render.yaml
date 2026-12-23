@@ -38,6 +38,11 @@ services:
       # Daily clean-up of old login tokens, notifications and sent emails. Preview in Admin first, then set to true.
       - key: RETENTION_ENABLED
         value: "false"
+      # Text messages through Arkesel. Paste the values in the Render dashboard, never in Git.
+      - key: ARKESEL_API_KEY
+        sync: false
+      - key: ARKESEL_SENDER
+        sync: false
       # The AI service below. Use the same AI_SERVICE_KEY value in both places.
       - key: AI_SERVICE_URL
         sync: false

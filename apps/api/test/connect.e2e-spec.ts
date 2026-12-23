@@ -105,6 +105,20 @@ describe('connections', () => {
       expect(sentTo[0]).toBe('ama3@example.com');
       expect(sentTo[1]).toContain('%2B233201234567');
       expect((await t.db.query(`select count(*)::int n from outbox where to_addr <> ''`)).rows[0].n).toBe(0); // addresses are not kept
+      // Arkesel takes over texting when its key is set; a refusal inside a 200 answer counts as a failure.
+      const sms = (outbox as any).cfg.connect.sms; const keep = { ...sms };
+      Object.assign(sms, { provider: 'arkesel', apiKey: 'ark_key', sender: 'desloop' });
+      expect(await outbox.enqueue(a.user.id, 'sms', 'Hi', 'Second text', 'sms:day2')).toBe(true);
+      let seen: any = null;
+      outbox.fetcher = (async (url: string, init: any) => { seen = { url, key: init.headers['api-key'], body: JSON.parse(init.body) }; return jsonRes({ status: 'success' }); }) as any;
+      expect(await outbox.drain()).toEqual({ sent: 1, failed: 0 });
+      expect(seen).toMatchObject({ url: 'https://sms.arkesel.com/api/v2/sms/send', key: 'ark_key', body: { sender: 'desloop', message: 'Second text', recipients: ['+233201234567'] } });
+      expect(await outbox.enqueue(a.user.id, 'sms', 'Hi', 'Third text', 'sms:day3')).toBe(true);
+      outbox.fetcher = (async () => jsonRes({ status: 'error', message: 'insufficient balance' })) as any;
+      expect((await outbox.drain())).toEqual({ sent: 0, failed: 0 }); // queued for another try
+      expect((await t.db.query(`select last_error from outbox where body = 'Third text'`)).rows[0].last_error).toContain('(error)');
+      Object.assign(sms, keep);
+      await t.db.query(`delete from outbox`);
       const kid = await studentFixture(t.baseUrl, 'p4@example.com', 'kid_four');
       expect(await outbox.enqueue(kid.child.id, 'email', 'Hi', 'x')).toBe(false);
       await call('PUT', '/notify/prefs', a.accessToken, { nudges: true, push: true, dailyCap: 3, quietStart: 20, quietEnd: 7, tzOffsetMin: 0, email: false, sms: false, phone: null, leaderboard: false });

@@ -57,7 +57,7 @@ export interface AppConfig {
     webUrl: string; // where people land after signing in with another provider
     publicApiUrl: string; // this API's public address, used for provider redirect addresses
     mail: { provider: 'resend' | null; apiKey: string; from: string };
-    sms: { provider: 'africastalking' | null; apiKey: string; username: string; sender: string };
+    sms: { provider: 'arkesel' | 'africastalking' | null; apiKey: string; username: string; sender: string };
     judge0: { url: string; key: string };
     sso: Record<'google' | 'microsoft' | 'apple', { clientId: string; clientSecret: string } | null>;
   };
@@ -113,7 +113,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       webUrl: (env.WEB_URL ?? 'http://localhost:3000').replace(/\/$/, ''),
       publicApiUrl: (env.PUBLIC_API_URL ?? 'http://localhost:3001').replace(/\/$/, ''),
       mail: { provider: env.RESEND_API_KEY ? 'resend' : null, apiKey: env.RESEND_API_KEY ?? '', from: env.MAIL_FROM ?? 'desloop <hello@desloop.com>' },
-      sms: { provider: env.AT_API_KEY ? 'africastalking' : null, apiKey: env.AT_API_KEY ?? '', username: env.AT_USERNAME ?? '', sender: env.AT_SENDER ?? '' },
+      sms: env.ARKESEL_API_KEY
+        ? { provider: 'arkesel', apiKey: env.ARKESEL_API_KEY, username: '', sender: (env.ARKESEL_SENDER ?? 'desloop').slice(0, 11) }
+        : { provider: env.AT_API_KEY ? 'africastalking' : null, apiKey: env.AT_API_KEY ?? '', username: env.AT_USERNAME ?? '', sender: env.AT_SENDER ?? '' },
       judge0: { url: (env.JUDGE0_URL ?? '').replace(/\/$/, ''), key: env.JUDGE0_KEY ?? '' },
       sso: {
         google: pair(env.OIDC_GOOGLE_CLIENT_ID, env.OIDC_GOOGLE_CLIENT_SECRET),
