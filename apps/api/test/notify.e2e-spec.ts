@@ -7,7 +7,9 @@ describe('notifications and nudges', () => {
   beforeAll(async () => { t = await createTestApp(); });
   afterAll(async () => { await t.close(); });
   beforeEach(async () => { await resetDb(t.db); });
-  const at = (h: number) => new Date(`2026-12-21T${String(h).padStart(2, '0')}:00:00Z`);
+  // Relative to today so the test does not go stale: the day before today, at the given hour (UTC).
+  const day = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const at = (h: number) => new Date(`${day}T${String(h).padStart(2, '0')}:00:00Z`);
 
   it('gives a new learner something to build, once a day, and shows it in the app', async () => {
     const { student } = await studentFixture(t.baseUrl);
