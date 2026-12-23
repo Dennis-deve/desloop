@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { AppShell } from './app-shell';
 import { InstallArrow } from './install-arrow';
 import { ClientOnly } from './client-only';
 import { RegisterServiceWorker } from './register-sw';
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
   icons: { icon: '/favicon.png', apple: '/apple-touch-icon.png' },
   ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
 };
-export const viewport: Viewport = { themeColor: '#030820', width: 'device-width', initialScale: 1 };
+export const viewport: Viewport = { themeColor: '#030820', width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -29,7 +30,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <RegisterServiceWorker />
         <noscript>desloop needs JavaScript to run.</noscript>
-        <ClientOnly><main className="page">{children}</main><InstallArrow /></ClientOnly>
+        <ClientOnly><main className="page">{children}</main><AppShell /><InstallArrow /></ClientOnly>
       </body>
     </html>
   );
