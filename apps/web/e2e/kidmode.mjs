@@ -1,0 +1,15 @@
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+const b = await chromium.launch();
+const ctx = await b.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 2 }); const p = await ctx.newPage();
+await p.goto('http://localhost:3000/signin');
+await p.fill('input[autocomplete=username]', 'ama@example.com'); await p.fill('input[type=password]', 'Str0ng!Passw0rd#1');
+await Promise.all([p.waitForURL((u) => !u.pathname.startsWith('/signin')), p.click('button:has-text("Sign in")')]);
+await p.waitForSelector('[data-testid=tab-home]'); await p.waitForTimeout(1000);
+await p.screenshot({ path: '/home/claude/shots/pro-home.png' });
+await p.goto('http://localhost:3000/certificates'); await p.evaluate(() => localStorage.setItem('desloop.ageBand', '7-12')); await p.goto('http://localhost:3000/learn');
+await p.waitForSelector('body.kid'); await p.waitForTimeout(1200);
+await p.screenshot({ path: '/home/claude/shots/kid-home.png' });
+console.log('kid tabs:', (await p.locator('.tab').allInnerTexts()).join(' | ').replace(/\n/g, ' '));
+await b.close();
