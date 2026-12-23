@@ -53,6 +53,29 @@ describe('course builder', () => {
     expect((await make()).status).toBe(409);
   });
 
+  it('waits for a sleeping AI service (free Render plan) instead of blaming the model', async () => {
+    svc.wakeWaitMs = 10;
+    let calls = 0; const health: string[] = [];
+    svc.fetcher = (async (url: any) => {
+      if (String(url).endsWith('/health')) { health.push('h'); return json({ ok: true }); }
+      calls++;
+      if (calls === 1) return new Response('<html>starting</html>', { status: 503 }); // Render's page while the service wakes
+      return json({ plan });
+    }) as any;
+    expect((await make()).status).toBe(201);
+    expect(calls).toBe(2); expect(health.length).toBeGreaterThan(0);
+  });
+
+  it('says what is wrong: still asleep, no model, or a wrong service key', async () => {
+    svc.wakeWaitMs = 10;
+    svc.fetcher = (async () => new Response('<html>down</html>', { status: 503 })) as any;
+    expect((await make()).body.message).toContain('may still be starting');
+    svc.fetcher = (async () => json({ detail: 'No model' }, 503)) as any;
+    expect((await make()).body.message).toContain('model keys');
+    svc.fetcher = (async () => json({ detail: 'bad key' }, 401)) as any;
+    expect((await make()).body.message).toContain('AI_SERVICE_KEY');
+  });
+
   it('only gives kids tools for a kids course', async () => {
     await call('POST', '/studio/courses', admin, { courseId: 'kids-one', title: 'Kids one', band: '7-12', weeks: 1 });
     const keys = seen[0].body.tools.map((x: any) => x.key);

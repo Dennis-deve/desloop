@@ -202,7 +202,7 @@ Settings (`/settings`): two-step sign-in, payout details, download my data, dele
 Turn on the **Events and masterclasses** module in the studio (it is off by default; the page reloads within 15 seconds). Then, as admin, open `/staff` → Events to create an event, publish it, and see registrations. People register at `/events` without an account. Registrations are marked paid by you after you arrange payment. The **Showcase look** button is in the header and on the landing page; each person chooses it for themselves.
 
 ## Phone alerts, email and text
-Generate VAPID keys with `npx web-push generate-vapid-keys` and put them in `VAPID_*`. Email uses Resend (`RESEND_API_KEY`, `MAIL_FROM`), text uses Africa's Talking (`AT_*`). Each stays off until its keys exist. Only adults and parents can receive email or text; children never.
+Generate VAPID keys with `npx web-push generate-vapid-keys` and put them in `VAPID_*`. Email uses Resend (`RESEND_API_KEY`, `MAIL_FROM`), text uses Arkesel (`ARKESEL_API_KEY`, `ARKESEL_SENDER`; Africa's Talking `AT_*` still works if no Arkesel key is set). Each stays off until its keys exist. Only adults and parents can receive email or text; children never.
 
 ## Courses and the learning path
 Open **Staff → Courses** (platform admin). Mark exactly one early course free. Give each lesson a `course` in the Content studio. A course with no lessons shows as "coming soon". Plan courses to cover about a month each.

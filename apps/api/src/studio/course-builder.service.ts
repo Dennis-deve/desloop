@@ -18,13 +18,26 @@ export class CourseBuilderService {
   fetcher: typeof fetch = (...a) => fetch(...a);
   constructor(private readonly db: DatabaseService, private readonly audit: AuditService, private readonly studio: StudioService, @Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
 
+  /** The free Render plan puts the AI service to sleep. While it wakes, Render answers 502/503/504 (not our JSON) or drops the call, so wait and try again. */
+  wakeWaitMs = 90_000;
   private async ai(path: string, body: unknown, timeoutMs: number) {
     if (!this.cfg.aiServiceUrl) throw new ServiceUnavailableException('The AI service is not configured');
-    let res: Response;
-    try {
-      res = await this.fetcher(`${this.cfg.aiServiceUrl}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(this.cfg.aiServiceKey ? { 'x-service-key': this.cfg.aiServiceKey } : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
-    } catch { throw new ServiceUnavailableException('The AI service could not be reached'); }
-    if (res.status === 503) throw new ServiceUnavailableException('No AI model is available right now. Try again later.');
+    const call = () => this.fetcher(`${this.cfg.aiServiceUrl}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(this.cfg.aiServiceKey ? { 'x-service-key': this.cfg.aiServiceKey } : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
+    const asleep = async (r: Response | null) => !r || ([502, 503, 504].includes(r.status) && !(await r.clone().json().catch(() => null))?.detail);
+    let res: Response | null = null;
+    try { res = await call(); } catch { res = null; }
+    if (await asleep(res)) {
+      const until = Date.now() + this.wakeWaitMs;
+      while (Date.now() < until) {
+        await new Promise((r) => setTimeout(r, Math.min(5000, this.wakeWaitMs)));
+        try { const h = await this.fetcher(`${this.cfg.aiServiceUrl}/health`, { signal: AbortSignal.timeout(8000) }); if (h.ok) break; } catch { /* still starting */ }
+      }
+      try { res = await call(); } catch { res = null; }
+      if (await asleep(res)) throw new ServiceUnavailableException('The AI service is not answering. On the free Render plan it may still be starting: wait a minute and try again, and check the desloop-ai service is running.');
+    }
+    if (!res) throw new ServiceUnavailableException('The AI service could not be reached');
+    if (res.status === 503) throw new ServiceUnavailableException('No AI model is available right now. Check the model keys on the desloop-ai service (see /health), then try again.');
+    if (res.status === 401 || res.status === 403) throw new BadGatewayException('The AI service refused the request. AI_SERVICE_KEY must be the same on the API and on desloop-ai.');
     if (!res.ok) { const d = (await res.json().catch(() => ({}))) as any; throw new BadGatewayException(d.detail ? String(d.detail).slice(0, 300) : 'The AI did not produce a usable result.'); }
     return res.json() as Promise<any>;
   }

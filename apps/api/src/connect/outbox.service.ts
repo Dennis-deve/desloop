@@ -73,6 +73,15 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       if (!r.ok) throw new Error(`email provider answered ${r.status}`);
       return;
     }
+    if (sms.provider === 'arkesel') {
+      const r = await this.fetcher('https://sms.arkesel.com/api/v2/sms/send', {
+        method: 'POST', headers: { 'api-key': sms.apiKey, 'content-type': 'application/json' },
+        body: JSON.stringify({ sender: sms.sender || 'desloop', message: body, recipients: [to] }), signal: AbortSignal.timeout(10_000),
+      });
+      const d = (await r.json().catch(() => ({}))) as { status?: string };
+      if (!r.ok || (d.status && d.status !== 'success')) throw new Error(`sms provider answered ${r.status}${d.status ? ` (${d.status})` : ''}`);
+      return;
+    }
     const form = new URLSearchParams({ username: sms.username, to, message: body });
     if (sms.sender) form.set('from', sms.sender);
     const r = await this.fetcher('https://api.africastalking.com/version1/messaging', {

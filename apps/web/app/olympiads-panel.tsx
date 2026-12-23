@@ -97,7 +97,7 @@ export function OlympiadsAdmin() {
   );
 }
 
-const LABELS: Record<string, string> = { judge0: 'Java, C++ and more (Judge0)', ai: 'AI service', email: 'Email (Resend)', sms: "Text messages (Africa's Talking)", google: 'Sign in with Google', microsoft: 'Sign in with Microsoft', apple: 'Sign in with Apple', push: 'Phone alerts (push)' };
+const LABELS: Record<string, string> = { judge0: 'Java, C++ and more (Judge0)', ai: 'AI service', email: 'Email (Resend)', sms: "Text messages (Arkesel)", google: 'Sign in with Google', microsoft: 'Sign in with Microsoft', apple: 'Sign in with Apple', push: 'Phone alerts (push)' };
 
 /** Admin: which outside services are set up, with a live test for each. */
 export function ConnectionsAdmin() {
