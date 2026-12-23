@@ -8,11 +8,16 @@ const ctx = await browser.newContext({ acceptDownloads: true });
 const page = await ctx.newPage();
 await page.goto('http://localhost:3000/');
 
-// Landing
-await page.waitForSelector('text=The desloop loop');
+// Landing and its own pages
+await page.waitForSelector('text=Everything in one place');
+check(await page.locator('.sitelinks a').count() === 5, 'the front page links to its own pages');
+await page.goto('http://localhost:3000/how-it-works'); await page.waitForSelector('text=The desloop loop');
 check(await page.locator('.steps li').count() === 5, 'the desloop loop shows five steps');
+await page.goto('http://localhost:3000/who-its-for'); await page.waitForSelector('.band');
 check(await page.locator('.band').count() === 3, 'three audiences are shown');
+await page.goto('http://localhost:3000/labs'); await page.waitForSelector('.status.live');
 check(await page.locator('.status.live').count() >= 10 && await page.locator('.status.soon').count() >= 1, 'labs show Live now and In development');
+await page.goto('http://localhost:3000/');
 check(await page.locator('img[src="/brand/logo-dark.png"]').count() >= 1, 'the logo is shown');
 const text = await page.locator('body').textContent();
 check(!text.includes('DesLoop'), 'the name is written "desloop" everywhere');

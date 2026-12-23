@@ -16,9 +16,19 @@ const ICON = {
   shield: I(<><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /></>),
   more: I(<><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></>),
 };
-type Tab = { href: string; label: string; icon: keyof typeof ICON; test: string; badge?: boolean };
+type Tab = { href: string; label: string; icon: keyof typeof ICON; test: string; badge?: boolean; emoji?: string; color?: string };
 
-function tabsFor(role: Role): Tab[] {
+/** Seven to twelve year olds get four big picture tabs with one short word each. */
+function kidTabs(): Tab[] {
+  return [
+    { href: '/learn', label: 'Home', icon: 'home', test: 'tab-home', emoji: '🏠', color: '#6366f1' },
+    { href: '/projects', label: 'Make', icon: 'build', test: 'tab-projects', emoji: '🎨', color: '#ec4899' },
+    { href: '/certificates', label: 'Badges', icon: 'exam', test: 'tab-badges', emoji: '🏅', color: '#f59e0b' },
+    { href: '/notifications', label: 'News', icon: 'bell', test: 'tab-alerts', badge: true, emoji: '🔔', color: '#06b6d4' },
+  ];
+}
+function tabsFor(role: Role, kid: boolean): Tab[] {
+  if (kid) return kidTabs();
   const home: Tab = { href: homePath(role), label: 'Home', icon: 'home', test: 'tab-home' };
   if (role === 'student') return [home, { href: '/projects', label: 'Projects', icon: 'build', test: 'tab-projects' }, { href: '/exams', label: 'Exams', icon: 'exam', test: 'tab-exams' }, { href: '/notifications', label: 'Alerts', icon: 'bell', test: 'tab-alerts', badge: true }];
   if (role === 'parent') return [home, { href: '/projects', label: 'Projects', icon: 'build', test: 'tab-projects' }, { href: '/exams', label: 'Exams', icon: 'exam', test: 'tab-exams' }, { href: '/notifications', label: 'Alerts', icon: 'bell', test: 'tab-alerts', badge: true }];
@@ -33,9 +43,14 @@ export function AppShell() {
   const [role, setRole] = useState<Role | null>(null);
   const [unread, setUnread] = useState(0);
   const [more, setMore] = useState(false);
-  useEffect(() => { setRole(loadTokens()?.role ?? null); setMore(false); }, [path]);
+  const [kid, setKid] = useState(false);
+  useEffect(() => {
+    const r = loadTokens()?.role ?? null; setRole(r); setMore(false);
+    let band = ''; try { band = localStorage.getItem('desloop.ageBand') ?? ''; } catch { /* ignore */ }
+    setKid(r === 'student' && band === '7-12');
+  }, [path]);
   const on = !!role && !HIDE.has(path);
-  useEffect(() => { document.body.classList.toggle('app-on', on); return () => document.body.classList.remove('app-on'); }, [on]);
+  useEffect(() => { document.body.classList.toggle('app-on', on); document.body.classList.toggle('kid', on && kid); return () => { document.body.classList.remove('app-on'); document.body.classList.remove('kid'); }; }, [on, kid]);
   useEffect(() => { if (on && (role === 'parent' || role === 'student')) api<{ unread: number }>('GET', '/notifications').then((n) => setUnread(n.unread)).catch(() => undefined); }, [on, role, path]);
   useEffect(() => { if (!more) return; const k = (e: KeyboardEvent) => e.key === 'Escape' && setMore(false); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [more]);
   if (!on || !role) return null;
@@ -43,12 +58,12 @@ export function AppShell() {
   return (
     <>
       <nav className="tabbar" aria-label="Main">
-        {tabsFor(role).map((t) => (
+        {tabsFor(role, kid).map((t) => (
           <Link key={t.href} href={t.href} className={`tab${active(t.href) ? ' on' : ''}`} data-testid={t.test} aria-current={active(t.href) ? 'page' : undefined}>
-            <span className="ico">{ICON[t.icon]}{t.badge && unread > 0 && <b className="dot">{unread > 9 ? '9+' : unread}</b>}</span><span>{t.label}</span>
+            <span className="ico" style={t.color ? ({ ['--tab' as any]: t.color } as any) : undefined}>{t.emoji ?? ICON[t.icon]}{t.badge && unread > 0 && <b className="dot">{unread > 9 ? '9+' : unread}</b>}</span><span>{t.label}</span>
           </Link>
         ))}
-        <button className={`tab${more ? ' on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more} data-testid="tab-more"><span className="ico">{ICON.more}</span><span>More</span></button>
+        <button className={`tab${more ? ' on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more} data-testid="tab-more"><span className="ico" style={kid ? ({ ['--tab' as any]: '#a855f7' } as any) : undefined}>{kid ? '⋯' : ICON.more}</span><span>{kid ? 'Menu' : 'More'}</span></button>
       </nav>
       {more && (
         <div className="sheet-wrap" onClick={() => setMore(false)} data-testid="more-sheet">

@@ -416,3 +416,50 @@ button, .btn-link, .tab { touch-action: manipulation; }
 .sheet-wrap { z-index: 60; }
 .sheet nav > span, .sheet nav > div { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; }
 .sheet nav > span > *, .sheet nav > div > * { flex: 1; }
+
+/* ---------- Professional finish (teens, adults, parents, staff, and the public pages) ---------- */
+body:not(.kid) { font-size: 17px; letter-spacing: 0.002em; }
+body:not(.kid) h1, body:not(.kid) h2, body:not(.kid) h3 { letter-spacing: -0.02em; }
+body:not(.kid) button { border-radius: 14px; box-shadow: 0 6px 16px color-mix(in srgb, #6366f1 30%, transparent); font-weight: 700; }
+body:not(.kid) button:active:not(:disabled) { transform: scale(0.98); box-shadow: 0 2px 6px color-mix(in srgb, #6366f1 30%, transparent); }
+body:not(.kid) button.ghost, body:not(.kid) .ghost, body:not(.kid) button.choice { box-shadow: none; border: 1px solid var(--line); background: var(--surface); }
+body:not(.kid) button.choice { border-radius: 14px; }
+body:not(.kid) button.choice.right { border-color: var(--good); } body:not(.kid) button.choice.wrong { border-color: var(--bad); }
+body:not(.kid) .card, body:not(.kid) section.card, body:not(.kid) .panel { box-shadow: 0 1px 2px rgba(10, 18, 48, 0.06), 0 8px 24px rgba(10, 18, 48, 0.08); }
+body:not(.kid) input, body:not(.kid) textarea, body:not(.kid) select { border-width: 1px; border-radius: 12px; }
+body:not(.kid) .chip { font-weight: 700; }
+.app-on:not(.kid) .tab.on .ico { background: color-mix(in srgb, var(--brand) 18%, transparent); }
+
+/* ---------- Kid mode (ages 7 to 12): big, bright, few words ---------- */
+body.kid { font-size: 20px; line-height: 1.5; }
+body.kid h1 { font-size: 1.7rem; } body.kid h2 { font-size: 1.5rem; } body.kid h3 { font-size: 1.3rem; }
+body.kid .card, body.kid section.card { border-radius: 30px; padding: 20px; border-width: 2px; }
+body.kid button:not(.tab):not(.small) { min-height: 64px; font-size: 1.15rem; border-radius: 999px; padding: 12px 26px; }
+body.kid button.small { min-height: 52px; font-size: 1rem; padding: 8px 18px; }
+body.kid button.choice { min-height: 72px; font-size: 1.15rem; border-radius: 22px; }
+body.kid input, body.kid textarea, body.kid select { min-height: 56px; font-size: 18px; border-radius: 18px; }
+body.kid .chip { font-size: 1rem; padding: 6px 14px; }
+body.kid [data-testid=net-status] { display: none; } /* sync details are for grown-ups */
+body.kid .tabbar { padding-top: 8px; gap: 4px; border-top-width: 2px; }
+body.kid .tab { min-height: 74px; font-size: 0.95rem; color: var(--ink); gap: 4px; }
+body.kid .tab .ico { width: 54px; height: 54px; border-radius: 18px; font-size: 1.9rem; background: color-mix(in srgb, var(--tab, #6366f1) 20%, transparent); }
+body.kid .tab.on .ico { background: var(--tab, #6366f1); box-shadow: 0 5px 0 color-mix(in srgb, var(--tab, #6366f1) 55%, black); transform: translateY(-4px); }
+body.kid .tab.on { color: var(--ink); }
+body.kid .tab .dot { top: -4px; right: -4px; min-width: 22px; height: 22px; font-size: 0.8rem; }
+body.kid .sheet nav { grid-template-columns: 1fr !important; }
+body.kid .sheet nav a, body.kid .sheet nav button { min-height: 64px; font-size: 1.15rem; }
+body.kid .app-on .page, body.kid.app-on .page { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+body.kid.app-on .install-arrow { bottom: calc(104px + env(safe-area-inset-bottom)); }
+
+/* Links to the public pages */
+.sitelinks { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 10px; }
+.sitelinks a { font-weight: 700; font-size: 0.95rem; text-decoration: none; color: var(--ink-soft); padding: 8px 2px; border-bottom: 2px solid transparent; }
+.sitelinks a:hover, .sitelinks a[aria-current='page'] { color: var(--brand); border-bottom-color: var(--brand); }
+@media (max-width: 640px) {
+  .brandbar { flex-wrap: nowrap; }
+  .brandbar > span { flex-wrap: nowrap !important; gap: 6px !important; }
+  .brandbar select { width: auto; min-height: 40px; padding: 4px 8px; font-size: 0.9rem; }
+  .brandbar button { display: none; } /* the look switch lives in Settings on a phone */
+  .brandbar .btn-link { min-height: 40px; padding: 6px 14px; font-size: 0.95rem; }
+  .brandbar img { max-width: 130px; height: auto; }
+}
