@@ -1,0 +1,21 @@
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const b = await chromium.launch();
+async function login(email) { const c = await b.newContext(); const p = await c.newPage(); await p.goto('http://localhost:3000/signin');
+  await p.fill('input[autocomplete=username]', email); await p.fill('input[type=password]', 'Str0ng!Passw0rd#1');
+  await Promise.all([p.waitForURL((u) => !u.pathname.startsWith('/signin')), p.click('button:has-text("Sign in")')]); return p; }
+const a = await login('boss@example.com');
+await a.goto('http://localhost:3000/admin'); await a.waitForSelector('[data-testid=exam-admin-load]');
+await a.fill('[data-testid=ex-id]', 'web-basics'); await a.fill('[data-testid=ex-title]', 'Web basics exam');
+const qn = a.locator('input[type=number]').filter({ hasNot: a.locator('x') });
+await a.locator('text=Questions').locator('input').first().fill('3');
+await a.click('[data-testid=ex-create]'); await a.waitForSelector('text=Created. The course has');
+console.log('admin created exam');
+const p = await login('ama@example.com'); await p.goto('http://localhost:3000/exams'); await p.waitForSelector('[data-testid=exam-buy]');
+await p.click('[data-testid=exam-buy]'); await p.waitForSelector('[data-testid=exam-start]'); await p.click('[data-testid=exam-start]');
+await p.waitForSelector('[data-testid=exam-sitting]');
+for (const f of await p.locator('fieldset').all()) await f.locator('input').first().check();
+await p.click('[data-testid=exam-submit]'); await p.waitForSelector('[data-testid=exam-result]');
+console.log('result:', (await p.locator('[data-testid=exam-result]').innerText()).replace(/\n/g, ' '));
+await b.close();

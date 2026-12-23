@@ -32,7 +32,7 @@ export async function createTestApp(): Promise<TestApp> {
 
 export async function resetDb(db: DatabaseService): Promise<void> {
   await db.query(
-    `truncate school_invoices, module_settings, course_plans, lesson_drafts, published_lessons, users, refresh_tokens, parent_students, audit_log, lesson_progress,
+    `truncate exam_entries, exams, school_invoices, module_settings, course_plans, lesson_drafts, published_lessons, users, refresh_tokens, parent_students, audit_log, lesson_progress,
               quiz_attempts, projects, sync_applied, social_consent, social_posts, social_reports, market_sellers, market_listings, market_purchases, venture_mentors, venture_profiles, venture_intros, referral_codes, referral_commissions, referral_payouts restart identity cascade`,
   );
 }

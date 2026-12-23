@@ -132,3 +132,24 @@ export function BillingAndExports() {
     </Section>
   );
 }
+
+/** Certification exams: create from a course's quiz questions, set fee and pass mark, switch on or off. */
+export function ExamAdmin() {
+  const [exams, setExams] = useState<any[]>([]);
+  const [f, setF] = useState({ id: '', title: '', courseId: 'web-start', questions: '10', minutes: '45', pass: '70', fee: '0' });
+  const [error, setError] = useState(''); const [ok, setOk] = useState('');
+  async function load() { try { setExams((await api<any>('GET', '/admin/exams')).exams); } catch (e) { setError(errText(e)); } }
+  async function create() { setError(''); setOk(''); try { const r = await api<any>('POST', '/admin/exams', { id: f.id, title: f.title, courseId: f.courseId, questions: Number(f.questions), minutes: Number(f.minutes), passPercent: Number(f.pass), feeMinor: Math.round(Number(f.fee) * 100) }); setOk(`Created. The course has ${r.poolSize} quiz questions to draw from.`); await load(); } catch (e) { setError(errText(e)); } }
+  async function toggle(id: string, active: boolean) { try { await api('PUT', `/admin/exams/${id}`, { active }); await load(); } catch (e) { setError(errText(e)); } }
+  const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
+  return (
+    <Section title="📝 Certification exams">
+      <p style={{ marginTop: 0 }}>Questions come from the quiz steps of a course and are graded on the server. Learners must finish the course first. A pass issues a certificate.</p>
+      <button onClick={load} data-testid="exam-admin-load">{exams.length ? 'Refresh' : 'Open'}</button>
+      <Msg error={error} ok={ok} />
+      <div><input placeholder="id (web-basics)" value={f.id} onChange={set('id')} data-testid="ex-id" /> <input placeholder="Title" value={f.title} onChange={set('title')} data-testid="ex-title" /> <input placeholder="Course id" value={f.courseId} onChange={set('courseId')} /></div>
+      <div>Questions <input type="number" value={f.questions} onChange={set('questions')} style={{ width: 70 }} /> Minutes <input type="number" value={f.minutes} onChange={set('minutes')} style={{ width: 70 }} /> Pass % <input type="number" value={f.pass} onChange={set('pass')} style={{ width: 70 }} /> Fee <input type="number" min="0" step="0.01" value={f.fee} onChange={set('fee')} style={{ width: 90 }} /> <button onClick={create} disabled={!f.id || f.title.length < 3} data-testid="ex-create">Create exam</button></div>
+      <ul>{exams.map((x) => <li key={x.id}><b>{x.title}</b> ({x.id}) · {x.questions} questions · {x.passPercent}% · {(x.feeMinor / 100).toFixed(2)} {x.currency} · {x.sittings} sittings, {x.passes} passes · {x.active ? 'open' : 'closed'} <button className="ghost small" onClick={() => toggle(x.id, !x.active)}>{x.active ? 'Close' : 'Open'}</button></li>)}</ul>
+    </Section>
+  );
+}

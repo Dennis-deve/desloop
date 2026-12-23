@@ -5,6 +5,7 @@ import { APP_CONFIG, AppConfig, Plan } from '../config';
 import { DatabaseService } from '../db/database.service';
 import { person } from '../grow/common';
 import { MarketService } from '../grow/market';
+import { ExamsService } from '../exams/exams.service';
 import { ReferralService } from '../grow/referrals';
 import { PaystackClient, PaystackTransaction } from './paystack.client';
 
@@ -18,6 +19,7 @@ export class BillingService {
     private readonly audit: AuditService,
     private readonly paystack: PaystackClient,
     private readonly market: MarketService,
+    private readonly exams: ExamsService,
     private readonly referrals: ReferralService,
   ) {}
 
@@ -137,7 +139,7 @@ export class BillingService {
       await this.referrals.onPayment(c, p.id, p.parent_id, p.amount_minor, p.currency);
       await this.audit.log({ actorId: p.parent_id, action: 'billing.payment_succeeded', entity: 'payment', entityId: tx.reference, meta: { source, planId: p.plan_id } }, c);
     });
-    if (notOurs) await this.market.settle(tx); // ignores references that are not its own either
+    if (notOurs && !(await this.market.settle(tx))) await this.exams.settle(tx); // each ignores references that are not its own
   }
 
   async rejectedWebhook(ip?: string) {
