@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Ip, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { AuthUser } from '../auth/auth.types';
@@ -6,17 +6,29 @@ import { CurrentUser, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { RequiresModule } from '../modules/requires-module';
 import { ClassroomService } from './classroom.service';
+import { RosterService } from './roster.service';
 
 const assign = z.object({ lessonId: z.string().min(1).max(80), dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), note: z.string().trim().max(300).optional() }).strict();
 const post = z.object({ body: z.string().trim().min(1).max(600) }).strict();
 const comment = z.object({ body: z.string().trim().min(1).max(800) }).strict();
 const term = z.string().trim().min(1).max(40).default('Term');
+const roster = z.object({
+  schoolHoldsParentConsent: z.literal(true, { errorMap: () => ({ message: 'You must confirm the school holds parental consent' }) }),
+  students: z.array(z.object({ displayName: z.string().trim().min(2).max(60), ageBand: z.enum(['7-12', '13-17']) }).strict()).min(1).max(100),
+}).strict();
+const claimBody = z.object({ code: z.string().trim().min(6).max(12) }).strict();
 const AI = { default: { limit: 10, ttl: 60_000 } };
 
 @RequiresModule('schools')
 @Controller()
 export class ClassroomController {
-  constructor(private readonly c: ClassroomService) {}
+  constructor(private readonly c: ClassroomService, private readonly r: RosterService) {}
+  @Roles('teacher', 'school_admin') @HttpCode(201) @Throttle({ default: { limit: 10, ttl: 60_000 } }) @Post('classes/:id/students/bulk')
+  bulk(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(roster)) d: any, @Ip() ip: string) { return this.r.bulkCreate(u.id, u.role, id, d.students, ip); }
+  @Roles('teacher', 'school_admin') @HttpCode(200) @Throttle({ default: { limit: 20, ttl: 60_000 } }) @Post('classes/:id/students/:sid/reset-password')
+  resetPw(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('sid', ParseUUIDPipe) sid: string, @Ip() ip: string) { return this.r.resetPassword(u.id, u.role, id, sid, ip); }
+  @Roles('parent') @HttpCode(200) @Throttle({ default: { limit: 10, ttl: 60_000 } }) @Post('children/claim')
+  claim(@CurrentUser() u: AuthUser, @Body(new ZodPipe(claimBody)) d: any, @Ip() ip: string) { return this.r.claim(u.id, d.code, ip); }
   @Roles('teacher') @HttpCode(201) @Post('classes/:id/assignments') assign(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(assign)) d: any) { return this.c.assign(u.id, id, d); }
   @Roles('teacher') @Get('classes/:id/assignments') assignments(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.c.assignments(u.id, id); }
   @Roles('teacher') @HttpCode(200) @Post('assignments/:id/archive') archive(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.c.archiveAssignment(u.id, id); }
