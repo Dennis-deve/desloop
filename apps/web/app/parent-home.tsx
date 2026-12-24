@@ -43,6 +43,7 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
       {mods.has('integrations') && <ParentProjects />}
       <SocialConsent />
       <GrowLinks />
+      <ClaimChild onAdded={async (m) => { setOk(m); await load(); }} setError={setError} />
       <AddChild onAdded={async (m) => { setOk(m); await load(); }} setError={setError} />
     </>
   );
@@ -109,6 +110,17 @@ function ChildCard({ child, schools, onChanged, setOk, setError }: { child: Chil
   );
 }
 const confirm_ = (m: string) => (typeof window !== 'undefined' ? window.confirm(m) : false);
+
+function ClaimChild({ onAdded, setError }: { onAdded: (msg: string) => Promise<void>; setError: (s: string) => void }) {
+  const [code, setCode] = useState('');
+  return (
+    <Section title="My child's school gave me a code">
+      <p className="note">If the school already made your child&apos;s login, enter the parent code from the sheet to see their progress here.</p>
+      <input placeholder="Parent code" value={code} onChange={(e) => setCode(e.target.value)} data-testid="claim-code" />{' '}
+      <button disabled={code.trim().length < 6} onClick={async () => { try { const r = await api<{ displayName: string }>('POST', '/children/claim', { code: code.trim() }); setCode(''); await onAdded(`${r.displayName} is now on your account.`); } catch (e) { setError(e instanceof Error ? e.message : 'That code did not work'); } }}>Link my child</button>
+    </Section>
+  );
+}
 
 function AddChild({ onAdded, setError }: { onAdded: (msg: string) => Promise<void>; setError: (s: string) => void }) {
   const [displayName, setName] = useState('');
