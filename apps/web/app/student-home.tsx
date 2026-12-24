@@ -27,6 +27,7 @@ import { warmPythonRuntime } from '../lib/runner';
 import { Loop } from './mascot';
 import { localDay, saveNudgeState } from '../lib/nudge-state';
 import { PathPanel } from './path-panel';
+import { MyClassroom } from './classroom';
 import { FirstWeek } from './first-week';
 import { Logo } from './logo';
 import { Achievements } from './achievements';
@@ -233,6 +234,7 @@ export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
       {saved !== null && saved >= catalog.filter((l) => !l.locked).length && <p data-testid="offline-ready" className="msg ok">All lessons are saved for offline use.</p>}
       {pyReady && <p data-testid="python-ready" className="msg ok">Python is saved for offline use.</p>}
 
+      <MyClassroom />
       <FirstWeek adult={adult} onStartLesson={(wantsProject) => {
         const available = catalog.filter((l) => !l.locked);
         const next = (wantsProject ? available.find((l) => l.hasPractical) : undefined) ?? available.find((l) => !progress[l.id]?.completed) ?? available[0];

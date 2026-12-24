@@ -26,3 +26,9 @@ def test_assist_without_model_is_503(monkeypatch):
     import app.main as m
     monkeypatch.setattr(m, "studio_gateway", Gateway(providers=[], system_prompt="x"))
     assert TestClient(app).post("/assist/video", json={"material": "lesson"}).status_code == 503
+
+
+def test_report_comment_prompt_stays_on_the_numbers():
+    from app.assistants import PROMPTS
+    p = PROMPTS["report_comment"]
+    assert "Use only the numbers given" in p and "do not compare the child with others" in p

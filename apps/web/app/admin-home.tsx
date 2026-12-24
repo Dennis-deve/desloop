@@ -1,4 +1,5 @@
 'use client';
+import { SchoolInsights, SchoolInvoices } from './classroom';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { loadTokens } from '../lib/session';
@@ -33,6 +34,7 @@ export function AdminHome({ onSignOut }: { onSignOut: () => void }) {
       <Header title="Your school" name={loadTokens()?.displayName} onSignOut={onSignOut} />
       <Notice error={error} ok={ok} />
       <GrowLinks />
+      <SchoolInvoices />
       {schools?.map((s) => <SchoolCard key={s.id} school={s} overview={overviews[s.id]} onChanged={load} setOk={setOk} setError={setError} />)}
       <Section title="Register a school">
         <form onSubmit={async (e) => {
@@ -64,6 +66,7 @@ function SchoolCard({ school, overview, onChanged, setOk, setError }: { school: 
         <button data-testid="add-teacher">Add teacher</button>
       </form>
       <h3>Classes</h3>
+      <SchoolInsights schoolId={school.id} />
       {overview?.classes.length === 0 && <p>No classes yet.</p>}
       <ul>{overview?.classes.map((c) => (
         <li key={c.id}>{c.name}, taught by {c.teacher}: {c.students} student{c.students === 1 ? '' : 's'}{c.archived ? ' (archived)' : ''}

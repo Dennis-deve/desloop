@@ -24,6 +24,11 @@ PROMPTS = {
         "'Hook' (one line), then 4 to 6 scenes, each with 'Narration:', 'On screen:' and 'Shot:'. End with 'Recap' (two lines) and 'Try it' (one small task). "
         "Use plain words for the age band, explain what the thing is used for in real life, and use only facts from the lesson text. Say clearly that this is a script, not a finished video."
     ),
+    "report_comment": (
+        "You help a teacher write the comment on a child's term report at a school. You get the child's first name and a few numbers. "
+        "Write 2 to 3 warm, honest sentences a parent can understand. Mention one real strength from the numbers and one gentle next step. "
+        "Use only the numbers given. Do not guess about the child's home, ability, behaviour or feelings, and do not compare the child with others. The teacher will edit it."
+    ),
     "talent": (
         "You help a verified recruiter shortlist learners who chose to be visible. You get a role description and a numbered list of candidates (headline and skills only). "
         "Reply with up to 5 lines, best first, each exactly 'N: reason' where N is the candidate number and reason is one short sentence using only the listed skills. "

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { loadTokens } from '../lib/session';
+import { ClassroomPanel } from './classroom';
 import { GrowLinks } from './review-panel';
 import { Header, Notice, Section, inputStyle } from './shell';
 
@@ -41,6 +42,7 @@ export function TeacherHome({ onSignOut }: { onSignOut: () => void }) {
         <h1>{open.cls.name}</h1>
         <p>Class code: <strong data-testid="class-code">{open.cls.joinCode}</strong>. Give this to parents. They choose whether to join.</p>
         <Notice error={error} />
+        <ClassroomPanel classId={open.cls.id} className={open.cls.name} code={open.cls.joinCode} students={open.students.map((s) => ({ id: s.id, displayName: s.displayName }))} />
         {open.students.length === 0 ? <p>No students yet. They appear here after a parent joins with the code.</p> : (
           <div style={{ overflowX: 'auto' }}>
             <table data-testid="progress-table" style={{ borderCollapse: 'collapse', width: '100%' }}>
