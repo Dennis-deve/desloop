@@ -38,7 +38,12 @@ export class CourseBuilderService {
     if (!res) throw new ServiceUnavailableException('The AI service could not be reached');
     if (res.status === 503) throw new ServiceUnavailableException('No AI model is available right now. Check the model keys on the desloop-ai service (see /health), then try again.');
     if (res.status === 401 || res.status === 403) throw new BadGatewayException('The AI service refused the request. AI_SERVICE_KEY must be the same on the API and on desloop-ai.');
-    if (!res.ok) { const d = (await res.json().catch(() => ({}))) as any; throw new BadGatewayException(d.detail ? String(d.detail).slice(0, 300) : 'The AI did not produce a usable result.'); }
+    if (!res.ok) {
+      const raw = await res.text().catch(() => '');
+      let d: any = {}; try { d = JSON.parse(raw); } catch { /* not JSON */ }
+      const detail = typeof d.detail === 'string' ? d.detail : d.detail ? JSON.stringify(d.detail) : raw.replace(/\s+/g, ' ').trim();
+      throw new BadGatewayException(`The AI service answered ${res.status}${detail ? `: ${detail.slice(0, 300)}` : ''}. Check the desloop-ai logs for the error.`);
+    }
     return res.json() as Promise<any>;
   }
 
