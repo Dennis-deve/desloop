@@ -1,3 +1,4 @@
+import logging
 import json
 import re
 import hmac
@@ -44,6 +45,7 @@ def build_studio_gateway(learner: Gateway) -> Gateway:
     return Gateway(providers=providers, system_prompt=MENTOR_PROMPT, daily_cap=int(os.getenv("AI_STUDIO_DAILY_CAP", "2000")), routing="strong-first")
 
 
+log = logging.getLogger("desloop.ai")
 app = FastAPI(title="desloop AI service", version="0.2.0")
 gateway = build_gateway()
 kb = KnowledgeBase()
@@ -231,6 +233,11 @@ async def studio_plan(body: BriefIn, x_service_key: str | None = Header(default=
         raise HTTPException(status_code=503, detail=str(err))
     except DesignerInvalid as err:
         raise HTTPException(status_code=502, detail=f"The model did not return a usable plan: {err}")
+    except HTTPException:
+        raise
+    except Exception as err:  # a provider or parsing failure must say what it was, not become a bare 500
+        log.exception("course plan failed")
+        raise HTTPException(status_code=502, detail=f"The AI call failed ({type(err).__name__}): {str(err)[:200]}")
     return {"plan": plan, "source": source}
 
 
