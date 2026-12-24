@@ -31,7 +31,8 @@ export async function api<T = any>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', pa
   try { data = await res.json(); } catch { data = undefined; }
   if (!res.ok) {
     const msg = typeof data?.message === 'string' ? data.message : Array.isArray(data?.message) ? data.message.join(', ') : 'Something went wrong.';
-    throw new ApiError(res.status, msg, Array.isArray(data?.problems) ? data.problems : undefined);
+    const issues: string[] = Array.isArray(data?.issues) ? data.issues.map((i: any) => `${i.path ? `${i.path}: ` : ''}${i.message}`) : [];
+    throw new ApiError(res.status, issues.length ? `${msg}: ${issues.slice(0, 4).join('; ')}` : msg, Array.isArray(data?.problems) ? data.problems : undefined);
   }
   return data as T;
 }
