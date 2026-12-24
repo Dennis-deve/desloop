@@ -1,0 +1,171 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '../lib/api';
+import { printInvoice } from './founder-tools';
+import { Notice, Section } from './shell';
+
+interface Student { id: string; displayName: string }
+interface Hw { id: string; title: string; note?: string; dueOn?: string; done: number; total: number; overdue: boolean; waiting: string[] }
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+function printHtml(title: string, body: string) {
+  const w = window.open('', '_blank'); if (!w) return;
+  w.document.write(`<!doctype html><title>${esc(title)}</title><body style="font-family:sans-serif;max-width:680px;margin:40px auto;line-height:1.5">${body}</body>`); w.document.close(); w.print();
+}
+
+/** Everything a teacher does with one class, in tabs: homework, messages, insights, term reports and the letter for parents. */
+export function ClassroomPanel({ classId, className, code, students }: { classId: string; className: string; code: string; students: Student[] }) {
+  const [tab, setTab] = useState<'homework' | 'messages' | 'insights' | 'reports'>('homework');
+  const [error, setError] = useState(''); const [ok, setOk] = useState('');
+  const fail = (e: unknown) => { setOk(''); setError((e as Error).message); };
+  return (
+    <section className="card" data-testid="classroom">
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        {(['homework', 'messages', 'insights', 'reports'] as const).map((t) => <button key={t} className={tab === t ? '' : 'ghost'} onClick={() => { setTab(t); setError(''); setOk(''); }} data-testid={`ctab-${t}`}>{{ homework: '📚 Homework', messages: '💬 Messages', insights: '💡 Insights', reports: '📝 Reports' }[t]}</button>)}
+        <button className="ghost" onClick={() => printHtml('Letter to parents', `<h2>${esc(className)} on desloop Academy</h2><p>Dear parent or guardian,</p><p>Our class is using desloop Academy to learn technology skills. If you would like your child to join, sign in to your desloop account, open your child's profile, choose <b>Join a class</b> and enter this code:</p><p style="font-size:32px;letter-spacing:6px"><b>${esc(code)}</b></p><p>Joining is your choice. Your child's teacher will then see their learning progress. You can leave the class at any time.</p>`)}>🖨 Letter for parents</button>
+      </div>
+      <Notice error={error} ok={ok} />
+      {tab === 'homework' && <Homework classId={classId} fail={fail} say={setOk} />}
+      {tab === 'messages' && <Messages classId={classId} fail={fail} say={setOk} />}
+      {tab === 'insights' && <Insights classId={classId} fail={fail} />}
+      {tab === 'reports' && <Reports classId={classId} students={students} fail={fail} say={setOk} />}
+    </section>
+  );
+}
+
+function Homework({ classId, fail, say }: { classId: string; fail: (e: unknown) => void; say: (s: string) => void }) {
+  const [lessons, setLessons] = useState<{ id: string; title: string }[]>([]);
+  const [list, setList] = useState<Hw[]>([]);
+  const [f, setF] = useState({ lessonId: '', dueOn: '', note: '' });
+  const load = useCallback(async () => { try { setList((await api<any>('GET', `/classes/${classId}/assignments`)).assignments.filter((a: any) => !a.archived)); } catch (e) { fail(e); } }, [classId, fail]);
+  useEffect(() => { void load(); api<any>('GET', '/content/catalog').then((c) => { setLessons(c.lessons); setF((x) => ({ ...x, lessonId: c.lessons[0]?.id ?? '' })); }).catch(fail); }, [load, fail]);
+  async function set() { try { await api('POST', `/classes/${classId}/assignments`, { lessonId: f.lessonId, ...(f.dueOn ? { dueOn: f.dueOn } : {}), ...(f.note ? { note: f.note } : {}) }); say('Homework set. Parents have been told in the app.'); setF({ ...f, note: '', dueOn: '' }); await load(); } catch (e) { fail(e); } }
+  return (
+    <div>
+      <div style={{ display: 'grid', gap: 8, margin: '12px 0' }}>
+        <select value={f.lessonId} onChange={(e) => setF({ ...f, lessonId: e.target.value })} data-testid="hw-lesson">{lessons.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}</select>
+        <label>Due on <input type="date" value={f.dueOn} onChange={(e) => setF({ ...f, dueOn: e.target.value })} data-testid="hw-due" /></label>
+        <input placeholder="A note for the class (optional)" maxLength={300} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+        <button onClick={set} disabled={!f.lessonId} data-testid="hw-set">Set homework</button>
+      </div>
+      {list.length === 0 ? <p>No homework yet. One lesson a week keeps the habit going.</p> : (
+        <ul data-testid="hw-list" style={{ paddingLeft: 18 }}>
+          {list.map((a) => (
+            <li key={a.id}><b>{a.title}</b> · {a.done} of {a.total} done{a.dueOn ? ` · due ${a.dueOn}` : ''}{a.overdue ? ' · ⚠ overdue' : ''}
+              {a.waiting.length > 0 && a.waiting.length <= 8 && <div><small>Still to do: {a.waiting.join(', ')}</small></div>}
+              <button className="ghost small" onClick={async () => { try { await api('POST', `/assignments/${a.id}/archive`); await load(); } catch (e) { fail(e); } }}>Remove</button></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Messages({ classId, fail, say }: { classId: string; fail: (e: unknown) => void; say: (s: string) => void }) {
+  const [posts, setPosts] = useState<{ id: string; body: string; createdAt: string }[]>([]);
+  const [body, setBody] = useState('');
+  const load = useCallback(async () => { try { setPosts((await api<any>('GET', `/classes/${classId}/posts`)).posts); } catch (e) { fail(e); } }, [classId, fail]);
+  useEffect(() => { void load(); }, [load]);
+  return (
+    <div>
+      <textarea rows={3} style={{ width: '100%' }} maxLength={600} placeholder="A short message for the class. Parents see it in the app." value={body} onChange={(e) => setBody(e.target.value)} data-testid="post-body" />
+      <button disabled={!body.trim()} onClick={async () => { try { await api('POST', `/classes/${classId}/posts`, { body: body.trim() }); setBody(''); say('Sent to parents and learners.'); await load(); } catch (e) { fail(e); } }} data-testid="post-send">Send message</button>
+      <ul>{posts.map((p) => <li key={p.id}>{p.body} <small>· {new Date(p.createdAt).toLocaleDateString()}</small></li>)}</ul>
+    </div>
+  );
+}
+
+function Insights({ classId, fail }: { classId: string; fail: (e: unknown) => void }) {
+  const [d, setD] = useState<any>(null);
+  useEffect(() => { api<any>('GET', `/classes/${classId}/insights`).then(setD).catch(fail); }, [classId, fail]);
+  if (!d) return <p>Loading…</p>;
+  return (
+    <div data-testid="insights">
+      <p><b>{d.activeThisWeek}</b> of {d.students} learners were active in the last 7 days.</p>
+      {d.tips.length === 0 ? <p>Nothing needs your attention. 🎉</p> : <ul>{d.tips.map((t: string, i: number) => <li key={i}>{t}</li>)}</ul>}
+    </div>
+  );
+}
+
+function Reports({ classId, students, fail, say }: { classId: string; students: Student[]; fail: (e: unknown) => void; say: (s: string) => void }) {
+  const [sid, setSid] = useState(students[0]?.id ?? ''); const [term, setTerm] = useState('Term 1');
+  const [r, setR] = useState<any>(null); const [comment, setComment] = useState(''); const [busy, setBusy] = useState(false);
+  const q = `/classes/${classId}/students/${sid}/report`;
+  async function load() { try { const x = await api<any>('GET', `${q}?term=${encodeURIComponent(term)}`); setR(x); setComment(x.comment); } catch (e) { fail(e); } }
+  async function draft() { setBusy(true); try { setComment((await api<any>('POST', `${q}/suggest`)).text); } catch (e) { fail(e); } finally { setBusy(false); } }
+  async function save() { try { await api('PUT', `${q}?term=${encodeURIComponent(term)}`, { body: comment }); say('Comment saved.'); } catch (e) { fail(e); } }
+  function print() {
+    printHtml(`Report ${r.student}`, `<h1>${esc(r.school)}</h1><h2>${esc(r.term)} progress report: ${esc(r.student)}</h2><p>Class: ${esc(r.className)} · Teacher: ${esc(r.teacher)} · ${r.generatedOn}</p><table border="1" cellpadding="8" style="border-collapse:collapse;width:100%"><tr><td>Lessons completed</td><td>${r.lessonsCompleted} of ${r.totalLessons}</td></tr><tr><td>Homework done</td><td>${r.homework.done} of ${r.homework.total}</td></tr><tr><td>Quiz average</td><td>${r.quizAverage ?? 'No quizzes yet'}${r.quizAverage !== null ? '%' : ''}</td></tr><tr><td>Projects built</td><td>${r.projects}</td></tr></table><h3>Recent lessons</h3><ul>${r.lessonTitles.map((t: string) => `<li>${esc(t)}</li>`).join('')}</ul><h3>Teacher's comment</h3><p>${esc(comment)}</p><p style="margin-top:48px">Teacher's signature: ____________________</p>`);
+  }
+  if (students.length === 0) return <p>Reports appear here once a parent has joined a learner to this class.</p>;
+  return (
+    <div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', margin: '12px 0' }}>
+        <select value={sid} onChange={(e) => { setSid(e.target.value); setR(null); }} data-testid="rep-student">{students.map((s) => <option key={s.id} value={s.id}>{s.displayName}</option>)}</select>
+        <input value={term} onChange={(e) => setTerm(e.target.value)} maxLength={40} style={{ width: 130 }} aria-label="Term" />
+        <button onClick={load} data-testid="rep-load">Open report</button>
+      </div>
+      {r && (
+        <div data-testid="report">
+          <p>{r.student}: {r.lessonsCompleted} of {r.totalLessons} lessons, homework {r.homework.done} of {r.homework.total}, quiz average {r.quizAverage ?? 'none yet'}, {r.projects} project{r.projects === 1 ? '' : 's'}.</p>
+          <textarea rows={4} style={{ width: '100%' }} maxLength={800} placeholder="Your comment for the parent" value={comment} onChange={(e) => setComment(e.target.value)} data-testid="rep-comment" />
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button className="ghost" onClick={draft} disabled={busy} data-testid="rep-draft">{busy ? 'Drafting…' : '🤖 Draft with AI'}</button>
+            <button onClick={save} disabled={!comment.trim()} data-testid="rep-save">Save comment</button>
+            <button className="ghost" onClick={print}>🖨 Print report</button>
+          </div>
+          <small>The AI sees the first name and the numbers only, and its draft is yours to change.</small>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** For learners and parents: homework with done marks, and messages from the class. */
+export function MyClassroom({ parent = false }: { parent?: boolean }) {
+  const [d, setD] = useState<{ children: { studentId: string; name: string; homework: any[]; posts: any[] }[] } | null>(null);
+  useEffect(() => { api<any>('GET', '/me/classroom').then(setD).catch(() => setD({ children: [] })); }, []);
+  const rows = (d?.children ?? []).filter((c) => c.homework.length || c.posts.length);
+  if (!rows.length) return null;
+  return (
+    <Section title={parent ? '🏫 From school' : '📚 Homework from your teacher'}>
+      <div data-testid="my-classroom">
+        {rows.map((c) => (
+          <div key={c.studentId}>
+            {parent && <h4 style={{ marginBottom: 4 }}>{c.name}</h4>}
+            <ul>{c.homework.map((h) => <li key={h.id}>{h.done ? '✅' : '⬜'} <b>{h.title}</b>{h.dueOn ? ` · due ${h.dueOn}` : ''} <small>({h.className}{h.note ? `: ${h.note}` : ''})</small></li>)}</ul>
+            {c.posts.map((p) => <p key={p.id}>💬 {p.body} <small>· {p.className}</small></p>)}
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+/** For the school admin: how each class is doing across the whole school. */
+export function SchoolInsights({ schoolId }: { schoolId: string }) {
+  const [d, setD] = useState<any>(null); const [error, setError] = useState('');
+  useEffect(() => { api<any>('GET', `/schools/${schoolId}/insights`).then(setD).catch((e) => setError(e.message)); }, [schoolId]);
+  if (error) return <Notice error={error} />;
+  if (!d) return null;
+  return (
+    <Section title="📊 How the school is doing">
+      <p data-testid="school-totals"><b>{d.totals.activeThisWeek}</b> of {d.totals.learners} learners learned this week across {d.totals.classes} classes.</p>
+      <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead><tr>{['Class', 'Teacher', 'Learners', 'Active this week', 'Homework set (30 days)'].map((h) => <th key={h} style={{ textAlign: 'left', padding: 6 }}>{h}</th>)}</tr></thead>
+        <tbody>{d.classes.map((c: any) => <tr key={c.id}><td style={{ padding: 6 }}>{c.name}</td><td style={{ padding: 6 }}>{c.teacher}</td><td style={{ padding: 6 }}>{c.students}</td><td style={{ padding: 6 }}>{c.activePercent}%</td><td style={{ padding: 6 }}>{c.setLast30}</td></tr>)}</tbody>
+      </table></div>
+    </Section>
+  );
+}
+
+/** The school's own invoices, to print or save as PDF. */
+export function SchoolInvoices() {
+  const [list, setList] = useState<any[] | null>(null);
+  useEffect(() => { api<any>('GET', '/school/invoices').then((r) => setList(r.invoices)).catch(() => setList([])); }, []);
+  if (!list || list.length === 0) return null;
+  return (
+    <Section title="🧾 Invoices">
+      <ul data-testid="school-invoices">{list.map((i) => <li key={i.id}><b>{i.number}</b> · {i.learners} learners · {i.currency} {(i.amountMinor / 100).toFixed(2)} · {i.status} <button className="ghost small" onClick={() => printInvoice(i)}>Print</button></li>)}</ul>
+    </Section>
+  );
+}

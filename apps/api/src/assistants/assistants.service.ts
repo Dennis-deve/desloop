@@ -24,6 +24,9 @@ export class AssistantsService {
     return res.json();
   }
 
+  /** For other modules: one suggestion as text. */
+  async suggest(kind: string, material: string): Promise<string> { return (await this.ask(kind, material)).text as string; }
+
   async community(staffId: string, postId: string) {
     const { rows } = await this.db.query(
       `select sp.body, sp.band, (select string_agg(r.reason, ' | ') from social_reports r where r.post_id = sp.id) as reasons from social_posts sp where sp.id = $1`, [postId]);
