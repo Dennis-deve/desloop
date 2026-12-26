@@ -11,6 +11,7 @@ export const PUBLIC_PAGES: { path: string; freq: 'daily' | 'weekly' | 'monthly' 
   { path: '/guides', freq: 'weekly', priority: 0.7 },
   { path: '/how-it-works', freq: 'monthly', priority: 0.8 },
   { path: '/who-its-for', freq: 'monthly', priority: 0.8 },
+  { path: '/curriculum', freq: 'weekly', priority: 0.8 },
   { path: '/labs', freq: 'monthly', priority: 0.8 },
   { path: '/offline-learning', freq: 'monthly', priority: 0.6 },
   { path: '/guides/what-is-html', freq: 'monthly', priority: 0.7 },
