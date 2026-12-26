@@ -23,3 +23,10 @@ Everything is a draft. Nothing reaches a learner until you approve it in the rev
 
 ## Needs
 A working AI key (AI_PRIMARY_*). With none, the builder says "No AI model is available" and nothing is written. Prompts can still be previewed. Not tested against a real model; the tests use scripted models.
+
+## The curriculum and targeted prompts
+The curriculum is in `apps/api/src/studio/curriculum.ts`: 9 courses for children and teens in a fixed order, and 8 for adults to order themselves. Each has weekly outcomes and a real tool for each week's practical. Only the first course on each path is free.
+- **Learners and parents** see it at `/curriculum` (public page, "Live now" only once the course is switched on).
+- **Admin → Content studio → Course builder → "Build from the curriculum":** pick a course and its targeted prompt is filled in (course goal, outcomes, the week-by-week plan, the tools, and the Ghana/Africa real-life rule). Edit it, press **Save my edit** (kept per course, can be reset to the built-in text) and **Build this course**. The prompt is passed to the planner as your extra instructions, and every lesson prompt carries it. Editing it later also updates an existing plan. The course keeps its place in the path and starts switched off; all lessons are still drafts.
+- Limit: the builder's plan tracks are html, css, javascript or python, so non-web courses use the nearest track while the practical itself happens in the named tool.
+- Not tested against a real model. The course texts are a starting point to review.

@@ -5,6 +5,7 @@ import { DatabaseService } from '../db/database.service';
 import { TOOLS, toolsFor, Band } from '../connect/environments';
 import { aiLessonSchema } from './studio.schemas';
 import { StudioService } from './studio.service';
+import { curriculumById } from './curriculum';
 
 export interface PlanInput { courseId: string; title: string; goal?: string; band: '7-12' | '13-17' | 'adult' | 'all'; level: 'beginner' | 'improver' | 'builder'; weeks: number; extra?: string }
 type Component = 'course_plan' | 'lesson' | 'read' | 'try' | 'quiz' | 'practical' | 'real_life';
@@ -69,9 +70,11 @@ export class CourseBuilderService {
           [p.rows[0].id, pos++, pi, part.name, l.title, l.track, l.objective, !!l.practical, l.tools ?? []]);
       }
       // The course row is created switched off, so nothing shows until the owner approves lessons and turns it on.
+      // A course from the curriculum keeps its place in the path and its free flag; others go to the end.
+      const cur = curriculumById(d.courseId);
       await q.query(`insert into courses (id, title, summary, position, audience, free, weeks, active)
-               values ($1,$2,$3,(select coalesce(max(position),0)+1 from courses),$4,false,$5,false) on conflict (id) do nothing`,
-        [d.courseId, plan.title || d.title, plan.summary, d.band === 'adult' ? 'adult' : d.band === 'all' ? 'all' : 'kids', d.weeks]);
+               values ($1,$2,$3,coalesce($6::int,(select coalesce(max(position),0)+1 from courses)),$4,$7,$5,false) on conflict (id) do nothing`,
+        [d.courseId, plan.title || d.title, plan.summary, d.band === 'adult' ? 'adult' : d.band === 'all' ? 'all' : 'kids', d.weeks, cur?.position ?? null, cur?.free ?? false]);
       return p.rows[0].id as string;
     });
     await this.audit.log({ actorId: adminId, action: 'studio.course_plan', entity: 'course_plan', entityId: id, ip, meta: { courseId: d.courseId } });

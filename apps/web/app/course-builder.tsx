@@ -44,6 +44,7 @@ export function CourseBuilder({ onOpenDraft }: { onOpenDraft: (id: string) => vo
       <Msg error={error} ok={ok} />
       {!plan && (<>
         {list.length > 0 && <ul>{list.map((s) => <li key={s.id}><button className="ghost small" onClick={() => open(s.id)}>{s.title}</button> {s.drafted}/{s.total} lessons drafted{s.running ? ' · writing…' : ''}</li>)}</ul>}
+        <CurriculumPrompts onPlan={async (p) => { setPlan(p); setExtra(p.extra); setOk('The planner wrote the course plan from the curriculum prompt. Read it, then write the lessons.'); await loadList(); }} onOpen={open} setError={setError} />
         <h3>New course</h3>
         <div className="grid two">
           <label>Course id (letters, numbers, dashes)<input value={form.courseId} onChange={(e) => setForm({ ...form, courseId: e.target.value.toLowerCase() })} data-testid="cb-id" /></label>
@@ -91,5 +92,44 @@ export function CourseBuilder({ onOpenDraft }: { onOpenDraft: (id: string) => vo
         {prompt && <div data-testid="cb-prompt">{prompt.parts.map((p) => <details key={p.name} open={p.name === 'task' || p.name === 'founder_instructions'}><summary>{LABEL[p.name] ?? p.name}</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{p.text}</pre></details>)}</div>}
       </>)}
     </Section>
+  );
+}
+
+interface CurCourse { id: string; title: string; path: string; band: string; weeks: number; summary: string; prompt: string; custom: boolean; planId: string | null; outline: { week: number; title: string; goal: string; tool: string }[] }
+
+/** The curriculum's courses, each with a targeted prompt the admin can read, edit and use to start the builder. */
+function CurriculumPrompts({ onPlan, onOpen, setError }: { onPlan: (p: Plan) => Promise<void>; onOpen: (id: string) => Promise<void>; setError: (s: string) => void }) {
+  const [courses, setCourses] = useState<CurCourse[]>([]);
+  const [id, setId] = useState('');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  const load = useCallback(async () => { try { setCourses((await api<{ courses: CurCourse[] }>('GET', '/studio/curriculum')).courses); } catch (e) { setError(errText(e)); } }, [setError]);
+  useEffect(() => { void load(); }, [load]);
+  const cur = courses.find((c) => c.id === id);
+  const pick = (v: string) => { setId(v); setMsg(''); setText(courses.find((c) => c.id === v)?.prompt ?? ''); };
+  async function act(label: string, f: () => Promise<void>) { setError(''); setMsg(''); setBusy(label); try { await f(); } catch (e) { setError(errText(e)); } finally { setBusy(''); } }
+  const save = () => act('save', async () => { await api('PUT', `/studio/curriculum/${id}/prompt`, { body: text }); await load(); setMsg('Saved. Your version is used from now on.'); });
+  const reset = () => act('reset', async () => { const r = await api<{ prompt: string }>('DELETE', `/studio/curriculum/${id}/prompt`); setText(r.prompt); await load(); setMsg('Back to the built-in prompt.'); });
+  const start = () => act('start', async () => { if (text !== cur?.prompt) await api('PUT', `/studio/curriculum/${id}/prompt`, { body: text }); await onPlan(await api<Plan>('POST', `/studio/curriculum/${id}/start`)); });
+  return (
+    <div data-testid="cur-prompts">
+      <h3>Build from the curriculum</h3>
+      <p className="note">Pick a course. Its targeted prompt is filled in for you. Edit it if you want, then build. The prompt is added to the integrator&apos;s house rules, audience, tools and output format.</p>
+      <select value={id} onChange={(e) => pick(e.target.value)} data-testid="cur-pick"><option value="">Choose a course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.path === 'kids' ? 'Kids' : 'Adults'} · {c.title}{c.planId ? ' (planned)' : ''}</option>)}</select>
+      {cur && <>
+        <ol>{cur.outline.map((w) => <li key={w.week}><b>{w.title}</b> <small>({w.tool})</small></li>)}</ol>
+        <label>Targeted prompt {cur.custom && <span className="chip">edited</span>}
+          <textarea rows={12} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} style={{ width: '100%' }} data-testid="cur-text" />
+        </label>
+        <small>{text.length}/2000</small>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+          <button className="ghost" disabled={!!busy || text.length < 20 || text === cur.prompt} onClick={save} data-testid="cur-save">Save my edit</button>
+          <button className="ghost" disabled={!!busy || !cur.custom} onClick={reset}>Reset to built-in</button>
+          {cur.planId ? <button disabled={!!busy} onClick={() => act('open', () => onOpen(cur.planId!))}>Open its plan</button> : <button disabled={!!busy || text.length < 20} onClick={start} data-testid="cur-start">{busy === 'start' ? 'Planning…' : 'Build this course'}</button>}
+        </div>
+        {msg && <p className="note">{msg}</p>}
+      </>}
+    </div>
   );
 }
