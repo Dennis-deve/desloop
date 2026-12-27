@@ -6,6 +6,12 @@ import { PASSWORD, TestApp, createTestApp, http, registerParent, resetDb } from 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
 
 describe('curriculum data', () => {
+  it('has no two courses with the same title or the same studio week plan, and the merged originals are gone', () => {
+    const titles = CURRICULUM.map((c) => c.title.toLowerCase()); expect(new Set(titles).size).toBe(titles.length);
+    const ids = CURRICULUM.map((c) => c.id);
+    for (const merged of ['game-maker', 'ai-explorers', 'micro-makers', 'python-start', 'js-web-apps', 'ai-builders', 'cyber-safe', 'robotics-wokwi', 'adult-python-data', 'adult-cyber', 'adult-game-dev', 'adult-robotics-iot']) expect(ids).not.toContain(merged);
+    expect(CURRICULUM.filter((c) => c.code)).toHaveLength(12);
+  });
   it('is consistent: unique ids, real tools for the audience, prompts fit the builder', () => {
     expect(new Set(CURRICULUM.map((c) => c.id)).size).toBe(CURRICULUM.length);
     for (const path of ['kids', 'adult'] as const) {
@@ -45,7 +51,7 @@ describe('curriculum in the app', () => {
     (svc as any).cfg.aiServiceUrl = 'http://ai.test';
     svc.fetcher = (async (url: any, init: any) => {
       seen.push({ url: String(url), body: JSON.parse(init.body) });
-      return json({ plan: { title: 'Game maker', summary: 'Build games with blocks.', parts: [{ name: 'Week 1', goal: 'Move', lessons: [{ title: 'Move a sprite', track: 'javascript', objective: 'Move a character', practical: true, tools: ['scratch'] }, { title: 'Jump', track: 'javascript', objective: 'Jump over things', practical: false, tools: [] }] }] } });
+      return json({ plan: { title: 'Visual logic', summary: 'Build games with blocks.', parts: [{ name: 'Week 1', goal: 'Move', lessons: [{ title: 'Move a sprite', track: 'javascript', objective: 'Move a character', practical: true, tools: ['scratch'] }, { title: 'Jump', track: 'javascript', objective: 'Jump over things', practical: false, tools: [] }] }] } });
     }) as any;
   });
 
@@ -56,7 +62,7 @@ describe('curriculum in the app', () => {
     const web = r.body.courses.find((c: any) => c.id === 'web-start');
     expect(web).toMatchObject({ live: true, free: true, weeks: 4 });
     expect(web.outline[0]).toMatchObject({ week: 1 });
-    expect(r.body.courses.find((c: any) => c.id === 'game-maker').live).toBe(false);
+    expect(r.body.courses.find((c: any) => c.id === 'cat-visual-logic').live).toBe(false);
     expect(r.body.courses.every((c: any) => !('prompt' in c))).toBe(true);
     expect(r.body.courses.find((c: any) => c.id === 'cat-visual-logic')).toMatchObject({ code: '1.1', ages: 'Ages 7 to 10', projects: expect.arrayContaining([expect.stringContaining('Maze')]) });
   });
@@ -67,29 +73,32 @@ describe('curriculum in the app', () => {
     expect((await call('GET', '/studio/curriculum', kid.accessToken)).status).toBe(403);
 
     const list = (await call('GET', '/studio/curriculum', admin)).body.courses;
-    const gm = list.find((c: any) => c.id === 'game-maker');
+    const gm = list.find((c: any) => c.id === 'cat-visual-logic');
     expect(gm).toMatchObject({ custom: false, planId: null });
     expect(gm.prompt).toContain('Scratch');
 
     const edited = 'COURSE: Game maker. Use cedi prices in every example and keep each lesson under 15 minutes.';
-    expect((await call('PUT', '/studio/curriculum/game-maker/prompt', admin, { body: 'short' })).status).toBe(400);
+    expect((await call('PUT', '/studio/curriculum/cat-visual-logic/prompt', admin, { body: 'short' })).status).toBe(400);
     expect((await call('PUT', '/studio/curriculum/nope-course/prompt', admin, { body: edited })).status).toBe(404);
-    expect((await call('PUT', '/studio/curriculum/game-maker/prompt', admin, { body: edited })).status).toBe(200);
-    expect((await call('GET', '/studio/curriculum', admin)).body.courses.find((c: any) => c.id === 'game-maker')).toMatchObject({ custom: true, prompt: edited });
+    expect((await call('PUT', '/studio/curriculum/cat-visual-logic/prompt', admin, { body: edited })).status).toBe(200);
+    expect((await call('GET', '/studio/curriculum', admin)).body.courses.find((c: any) => c.id === 'cat-visual-logic')).toMatchObject({ custom: true, prompt: edited });
 
-    const started = await call('POST', '/studio/curriculum/game-maker/start', admin);
+    const started = await call('POST', '/studio/curriculum/cat-visual-logic/start', admin);
     expect(started.status).toBe(201);
     expect(seen[0].body).toMatchObject({ extra: edited, band: '7-12', weeks: 4 });
-    const row = (await t.db.query(`select position, free, active, audience from courses where id = 'game-maker'`)).rows[0];
-    expect(row).toMatchObject({ position: 2, free: false, active: false, audience: 'kids' });
-    expect((await call('POST', '/studio/curriculum/game-maker/start', admin)).status).toBe(409); // already planned
+    const row = (await t.db.query(`select position, free, active, audience from courses where id = 'cat-visual-logic'`)).rows[0];
+    expect(row).toMatchObject({ position: 3, free: false, active: false, audience: 'kids' });
+    // a course on both paths is stored for everyone
+    await call('POST', '/studio/curriculum/cat-fullstack-dev/start', admin);
+    expect((await t.db.query(`select audience, position from courses where id = 'cat-fullstack-dev'`)).rows[0]).toMatchObject({ audience: 'all', position: 10 });
+    expect((await call('POST', '/studio/curriculum/cat-visual-logic/start', admin)).status).toBe(409); // already planned
 
     // editing again updates the existing plan's extra instructions
     const again = edited + ' Add a joke each week.';
-    await call('PUT', '/studio/curriculum/game-maker/prompt', admin, { body: again });
-    expect((await t.db.query(`select extra from course_plans where course_id = 'game-maker'`)).rows[0].extra).toBe(again);
+    await call('PUT', '/studio/curriculum/cat-visual-logic/prompt', admin, { body: again });
+    expect((await t.db.query(`select extra from course_plans where course_id = 'cat-visual-logic'`)).rows[0].extra).toBe(again);
 
-    const reset = await call('DELETE', '/studio/curriculum/game-maker/prompt', admin);
+    const reset = await call('DELETE', '/studio/curriculum/cat-visual-logic/prompt', admin);
     expect(reset.body.custom).toBe(false);
     expect(reset.body.prompt).toContain('WEEKLY PLAN');
   });

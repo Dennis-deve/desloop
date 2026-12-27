@@ -44,6 +44,8 @@ services:
       - key: ARKESEL_SENDER
         sync: false
       # The AI service below. Use the same AI_SERVICE_KEY value in both places.
+      - key: CODE_SERVER_URL
+        sync: false
       - key: AI_SERVICE_URL
         sync: false
       - key: AI_SERVICE_KEY
@@ -108,3 +110,14 @@ services:
         sync: false
       - key: AI_STUDIO_API_KEY
         sync: false
+
+  # Code-Server (optional, paid plan needed). Uncomment to deploy, then set CODE_SERVER_URL on desloop-api to its address.
+  # Read services/code-server/README.md first: run one per class or school and never put desloop secrets in it.
+  # - type: web
+  #   name: desloop-code
+  #   runtime: docker
+  #   plan: starter
+  #   rootDir: services/code-server
+  #   envVars:
+  #     - key: PASSWORD
+  #       sync: false

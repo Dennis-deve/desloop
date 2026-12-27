@@ -14,6 +14,7 @@ const KIDS: Band[] = ['7-12', '13-17', 'adult'], TEENS: Band[] = ['13-17', 'adul
  */
 const BASE: Tool[] = [
   { key: 'vscode-web', name: 'VS Code for the Web', category: 'code', url: 'https://vscode.dev', summary: 'A full code editor in the browser. No install.', bands: TEENS },
+  { key: 'code-server', name: 'Code-Server (VS Code in the cloud)', category: 'code', url: process.env.CODE_SERVER_URL || 'https://vscode.dev', summary: 'A full VS Code with a terminal in the browser, run by desloop or your school. Falls back to the plain browser editor if no Code-Server is set up.', bands: TEENS, note: 'Your teacher or desloop gives you the sign-in password. Never type a password from another site here.' },
   { key: 'github', name: 'GitHub', category: 'code', url: 'https://github.com', summary: 'Keep your projects safe and show them to the world. Use "Save to GitHub" on this page.', bands: TEENS, note: 'GitHub requires users to be 13 or older.' },
   { key: 'codespaces', name: 'GitHub Codespaces', category: 'code', url: 'https://github.com/codespaces', summary: 'A coding computer in the cloud, with free hours each month.', bands: ADULT },
   { key: 'replit', name: 'Replit', category: 'code', url: 'https://replit.com', summary: 'Write and run code in many languages in the browser.', bands: TEENS },
@@ -29,6 +30,7 @@ const BASE: Tool[] = [
   { key: 'kaggle-learn', name: 'Kaggle Learn', category: 'ai', url: 'https://www.kaggle.com/learn', summary: 'Short free courses on data and machine learning.', bands: TEENS },
   { key: 'teachable-machine', name: 'Teachable Machine', category: 'ai', url: 'https://teachablemachine.withgoogle.com', summary: 'Teach a computer to recognise pictures or sounds, no code.', bands: KIDS, note: 'Uses the camera or microphone. Ask a grown-up first.' },
   { key: 'microbit', name: 'micro:bit MakeCode', category: 'robotics', url: 'https://makecode.microbit.org', summary: 'Program the micro:bit board, with a simulator if you have no board.', bands: KIDS },
+  { key: 'circuit-lab', name: 'desloop Circuit lab', category: 'robotics', url: '/learn/circuit-lab', summary: 'Our own virtual breadboard. Wire batteries, resistors, LEDs, buttons, light sensors, logic gates and a transistor, read volts and milliamps, and save the circuit to your projects. Works offline.', bands: KIDS },
   { key: 'tinkercad', name: 'Tinkercad Circuits', category: 'robotics', url: 'https://www.tinkercad.com/circuits', summary: 'Build and test Arduino circuits on screen.', bands: TEENS },
   { key: 'wokwi', name: 'Wokwi', category: 'robotics', url: 'https://wokwi.com', summary: 'Simulate Arduino, ESP32 and Raspberry Pi Pico projects.', bands: TEENS },
   { key: 'ros-docs', name: 'ROS 2 documentation', category: 'robotics', url: 'https://docs.ros.org', summary: 'The standard toolkit for real robots.', bands: ADULT },

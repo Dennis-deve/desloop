@@ -34,7 +34,7 @@ describe('module registry and switches', () => {
     expect(new Set(MODULES.map((m) => m.key)).size).toBe(MODULES.length);
     expect(MODULES.length).toBeGreaterThanOrEqual(30);
     expect(MODULES.filter((m) => m.built).map((m) => m.key).sort()).toEqual(
-      ['ai-mentor', 'ai-studio', 'billing', 'blockchain-lab', 'careers', 'cloud-lab', 'code-studio', 'competitions', 'creator-studio', 'cyber-range', 'data-lab', 'design-studio', 'devops-lab', 'events', 'game-studio', 'gamification', 'iot-lab', 'learn', 'ml-lab', 'mobile-studio', 'network-sim', 'parents', 'product-studio', 'robotics', 'schools', 'simulation-lab', 'startup-studio', 'web-builder', 'xr-studio', 'ventures'].concat(['olympiads', 'integrations', 'server-languages', 'marketplace', 'referrals', 'social', 'clubs', 'market-agents', 'investors', 'talent']).sort(),
+      ['ai-mentor', 'ai-studio', 'billing', 'blockchain-lab', 'careers', 'circuit-lab', 'cloud-lab', 'code-studio', 'competitions', 'creator-studio', 'cyber-range', 'data-lab', 'design-studio', 'devops-lab', 'events', 'game-studio', 'gamification', 'iot-lab', 'learn', 'ml-lab', 'mobile-studio', 'network-sim', 'parents', 'product-studio', 'robotics', 'schools', 'simulation-lab', 'startup-studio', 'web-builder', 'xr-studio', 'ventures'].concat(['olympiads', 'integrations', 'server-languages', 'marketplace', 'referrals', 'social', 'clubs', 'market-agents', 'investors', 'talent']).sort(),
     );
   });
 
