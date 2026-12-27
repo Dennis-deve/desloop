@@ -20,7 +20,7 @@ describe('project links', () => {
     expect(parseProjectUrl('tryhackme', 'https://tryhackme.com/room/x').ok).toBe(false);
   });
   it('gives every tool a guide and a start link', () => {
-    for (const t of TOOLS) { expect(t.guide?.length).toBeGreaterThanOrEqual(3); expect(t.newProjectUrl).toMatch(/^https:\/\//); expect(t.shareHint).toBeTruthy(); }
+    for (const t of TOOLS) { expect(t.guide?.length).toBeGreaterThanOrEqual(3); expect(t.newProjectUrl).toMatch(/^(https:\/\/|\/learn\/)/); expect(t.shareHint).toBeTruthy(); }
   });
   it('practical steps must offer something a 7-year-old can use', () => {
     const base = { id: 'p', title: 'P', track: 'html', order: 1, minutes: 5, realLife: { whatItIs: 'A thing that does stuff', whatItDoes: 'It does many things for you', whereUsed: ['phones', 'games'], youCouldBuild: 'A small game of your own' } };

@@ -7,6 +7,7 @@ import * as L from '../lib/labs2';
 import { CyberRange } from './cyber-range';
 import { Marketplace, Social, Ventures } from './community';
 import { useSavedDoc } from './use-saved-doc';
+import { CircuitLab } from './circuit-lab';
 
 export interface Ctx { client: SyncClient | null; band: Band; onExit: () => void }
 export interface ExtraLab { key: string; name: string; emoji: string; min: Band; render: (c: Ctx) => ReactNode }
@@ -288,6 +289,7 @@ export const EXTRA_LABS: ExtraLab[] = [
   { key: 'mobile-studio', name: 'Mobile studio', emoji: '📱', min: '7-12', render: (c) => <MobileStudio {...c} /> },
   { key: 'xr-studio', name: 'XR studio', emoji: '🥽', min: '7-12', render: (c) => <XrLab {...c} /> },
   { key: 'simulation-lab', name: 'Simulation lab', emoji: '🦊', min: '7-12', render: (c) => <SimLab {...c} /> },
+  { key: 'circuit-lab', name: 'Circuit lab', emoji: '🔌', min: '7-12', render: (c) => <CircuitLab onExit={c.onExit} /> },
   { key: 'iot-lab', name: 'IoT lab', emoji: '🌾', min: '13-17', render: (c) => <IotLab {...c} /> },
   { key: 'cloud-lab', name: 'Cloud lab', emoji: '☁️', min: '13-17', render: (c) => <CloudLab {...c} /> },
   { key: 'devops-lab', name: 'DevOps lab', emoji: '🔧', min: '13-17', render: (c) => <DevopsLab {...c} /> },
