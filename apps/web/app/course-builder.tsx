@@ -116,7 +116,7 @@ function CurriculumPrompts({ onPlan, onOpen, setError }: { onPlan: (p: Plan) => 
     <div data-testid="cur-prompts">
       <h3>Build from the curriculum</h3>
       <p className="note">Pick a course. Its targeted prompt is filled in for you. Edit it if you want, then build. The prompt is added to the integrator&apos;s house rules, audience, tools and output format.</p>
-      <select value={id} onChange={(e) => pick(e.target.value)} data-testid="cur-pick"><option value="">Choose a course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.path === 'kids' ? 'Kids' : 'Adults'} · {c.title}{c.planId ? ' (planned)' : ''}</option>)}</select>
+      <select value={id} onChange={(e) => pick(e.target.value)} data-testid="cur-pick"><option value="">Choose a course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.path === 'kids' ? 'Kids' : c.path === 'both' ? 'Kids + adults' : 'Adults'} · {c.title}{c.planId ? ' (planned)' : ''}</option>)}</select>
       {cur && <>
         <ol>{cur.outline.map((w) => <li key={w.week}><b>{w.title}</b> <small>({w.tool})</small></li>)}</ol>
         <label>Targeted prompt {cur.custom && <span className="chip">edited</span>}

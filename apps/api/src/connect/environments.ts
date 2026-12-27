@@ -20,6 +20,7 @@ const BASE: Tool[] = [
   { key: 'makecode-arcade', name: 'MakeCode Arcade', category: 'game', url: 'https://arcade.makecode.com', summary: 'Build retro games with blocks or JavaScript.', bands: KIDS },
   { key: 'scratch', name: 'Scratch', category: 'game', url: 'https://scratch.mit.edu', summary: 'Make stories, games and animations with blocks.', bands: KIDS },
   { key: 'godot-web', name: 'Godot web editor', category: 'game', url: 'https://editor.godotengine.org', summary: 'A real game engine that runs in the browser.', bands: TEENS },
+  { key: 'gdevelop', name: 'GDevelop', category: 'game', url: 'https://editor.gdevelop.io', summary: 'Make 2D games with visual events instead of code. Works in the browser.', bands: KIDS },
   { key: 'unity-learn', name: 'Unity Learn', category: 'game', url: 'https://learn.unity.com', summary: 'Free lessons for the engine behind many mobile games.', bands: TEENS },
   { key: 'roblox-studio', name: 'Roblox Creator Hub', category: 'game', url: 'https://create.roblox.com', summary: 'Build and publish games on Roblox.', bands: TEENS, note: 'Roblox sets its own age rules. A parent should set up the account.' },
   { key: 'colab', name: 'Google Colab', category: 'ai', url: 'https://colab.research.google.com', summary: 'Run Python notebooks and train small AI models with free computing.', bands: ADULT },
