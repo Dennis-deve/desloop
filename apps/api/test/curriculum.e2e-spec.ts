@@ -9,10 +9,12 @@ describe('curriculum data', () => {
   it('is consistent: unique ids, real tools for the audience, prompts fit the builder', () => {
     expect(new Set(CURRICULUM.map((c) => c.id)).size).toBe(CURRICULUM.length);
     for (const path of ['kids', 'adult'] as const) {
-      const pos = CURRICULUM.filter((c) => c.path === path).map((c) => c.position);
+      const mine = CURRICULUM.filter((c) => c.path === path || c.path === 'both');
+      const pos = mine.map((c) => c.position);
       expect(new Set(pos).size).toBe(pos.length);
-      expect(CURRICULUM.filter((c) => c.path === path && c.free).map((c) => c.position)).toEqual([1]); // only the first course is free
+      expect(mine.filter((c) => c.free).map((c) => c.position)).toEqual([1]); // only the first course is free
     }
+    for (const code of ['1.1', '1.2', '1.3', '1.4', '2.1', '2.2', '3.1', '3.2', '4.1', '4.2', '6.1', '6.2']) expect(CURRICULUM.filter((c) => c.code === code)).toHaveLength(1); // the whole catalog document
     const bad: string[] = [];
     for (const c of CURRICULUM) {
       expect(c.weeks).toBeGreaterThanOrEqual(1); expect(c.weeks).toBeLessThanOrEqual(12);
@@ -56,6 +58,7 @@ describe('curriculum in the app', () => {
     expect(web.outline[0]).toMatchObject({ week: 1 });
     expect(r.body.courses.find((c: any) => c.id === 'game-maker').live).toBe(false);
     expect(r.body.courses.every((c: any) => !('prompt' in c))).toBe(true);
+    expect(r.body.courses.find((c: any) => c.id === 'cat-visual-logic')).toMatchObject({ code: '1.1', ages: 'Ages 7 to 10', projects: expect.arrayContaining([expect.stringContaining('Maze')]) });
   });
 
   it('admin only: prompts can be read, edited, reset, and started in the builder', async () => {
