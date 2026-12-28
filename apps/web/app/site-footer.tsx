@@ -16,7 +16,7 @@ export function SiteFooter() {
       <div className="sitefoot-top">
         <div className="sitefoot-brand">
           <a href="/" aria-label="desloop home"><Logo height={34} /></a>
-          <p>Real technology skills for ages 7 to adult. Built in Africa, working on a phone, on a slow connection and offline.</p>
+          <p>Real technology skills for ages 7 to adult, on a phone, on a slow connection and offline.</p>
           <p className="sitefoot-cta"><a className="btn-link" href="/waitlist">Join the launch list</a></p>
         </div>
         <nav className="sitefoot-cols" aria-label="More about desloop">
