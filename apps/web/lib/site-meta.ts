@@ -3,7 +3,7 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3
 export const SITE_NAME = 'desloop Academy';
 export const SITE_TITLE = 'desloop Academy: learn coding, AI and tech skills, online or offline';
 export const SITE_DESCRIPTION = 'AI-guided tech lessons for ages 7 to adult: web, coding, AI, robotics and cyber safety. Works without internet. Safe for children, with tools for parents, teachers and schools. Start free.';
-export const KEYWORDS = ['learn coding', 'coding for kids', 'tech education Africa', 'offline learning app', 'learn web development', 'AI tutor', 'robotics for kids', 'cyber safety for children', 'adult coding classes', 'desloop'];
+export const KEYWORDS = ['learn coding', 'coding for kids', 'tech education', 'offline learning app', 'learn web development', 'AI tutor', 'robotics for kids', 'cyber safety for children', 'adult coding classes', 'desloop'];
 
 export const PUBLIC_PAGES: { path: string; freq: 'daily' | 'weekly' | 'monthly' | 'yearly'; priority: number }[] = [
   { path: '/', freq: 'weekly', priority: 1 },

@@ -24,7 +24,7 @@ COACH_PROMPT = (
 EXPLAIN_PROMPT = (
     "You explain to {who} why what they are learning is useful in real life. Use ONLY the facts given "
     "under 'Facts' for what the lesson says; do not invent features or statistics. Use everyday examples from "
-    "Ghana and Africa where they fit (mobile money, a market stall, school, a phone game). Reply in exactly four "
+    "Ghana where they fit (mobile money, a market stall, school, a phone game). Reply in exactly four "
     "short lines, each starting with its label:\n"
     "What it is: ...\nWhat it does: ...\nWhere you see it: ...\nYou could build: ...\n"
     "{tone} Never ask for personal details."

@@ -1,5 +1,5 @@
-"""Builds the three flyers (HTML and PDF) with a QR code each.  Usage: python3 build.py https://your-site.example
-Needs: pip install qrcode, and Playwright's Chromium (npx playwright install chromium) for the PDFs."""
+"""Builds the three flyers (HTML and PNG images) with a QR code each.  Usage: python3 build.py https://your-site.example
+Needs: pip install qrcode, and Playwright's Chromium (npx playwright install chromium) for the images."""
 import base64, io, subprocess, sys, pathlib
 import qrcode, qrcode.image.svg
 
@@ -35,7 +35,7 @@ def page(a, b, eyebrow, title, lead, body, cta_h, cta_p, url, small):
 
 FLYERS = {
  'flyer-1-waitlist': page('#4f46e5', '#7c3aed', 'Launching soon', 'Learn tech. Build real things.',
-   'Coding, websites, games, robots and AI for ages 7 to adult. Made for Africa: it works on a phone, on a slow connection and with no internet at all.',
+   'Coding, websites, games, robots and AI for ages 7 to adult. It works on a phone, on a slow connection and with no internet at all.',
    '<div class="grid"><div class="card"><h3>🧒 Children 7 to 12</h3><p>Playful lessons and a friendly AI mentor. A parent is always in charge.</p></div><div class="card"><h3>🧑🏾‍🎓 Teens 13 to 17</h3><p>Real projects for your portfolio, competitions and certificates.</p></div><div class="card"><h3>🧑🏾 Adults</h3><p>Study at your own pace and build skills for work or a business.</p></div><div class="card"><h3>🏫 Schools</h3><p>Classrooms, progress for teachers and pupil accounts in bulk.</p></div></div><ul class="list"><li>The first course is free</li><li>A safe space: no private messages to children</li><li>Learn offline and keep your streak</li><li>Real-life examples for everything you learn</li></ul>',
    'Scan to join the launch list', 'Be first in. We will email your invitation before launch day.', SITE + '/waitlist', 'desloop Academy, a product of Destech Solutions. We only use your details to contact you about desloop.'),
  'flyer-2-join-the-team': page('#0f766e', '#4f46e5', 'We are hiring founders', 'Help us build desloop.',
@@ -51,5 +51,5 @@ for name, html in FLYERS.items():
     (HERE / f'{name}.html').write_text(html, encoding='utf-8')
     subprocess.run(['node', '-e', f"""
 const {{ chromium }} = require('playwright');
-(async () => {{ const b = await chromium.launch(); const p = await b.newPage(); await p.goto('file://{HERE}/{name}.html'); await p.pdf({{ path: '{HERE}/{name}.pdf', format: 'A4', printBackground: true }}); await b.close(); }})();"""], check=True, cwd='/home/claude/desloop/apps/web')
+(async () => {{ const b = await chromium.launch(); const p = await b.newPage({{ viewport: {{ width: 794, height: 1123 }}, deviceScaleFactor: 3 }}); await p.goto('file://{HERE}/{name}.html'); await p.screenshot({{ path: '{HERE}/{name}.png' }}); await b.close(); }})();"""], check=True, cwd='/home/claude/desloop/apps/web')
     print('made', name)

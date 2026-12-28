@@ -197,7 +197,7 @@ function MobileStudio({ client, onExit }: Ctx) {
   const lost = L.unreachable(doc);
   return (
     <>
-      <Head title="📱 Mobile studio: design an app" onExit={onExit} why="Most people in Africa meet the internet on a phone. Before writing code, app designers sketch the screens and how people move between them, then tap through it like a real app to find confusing parts." />
+      <Head title="📱 Mobile studio: design an app" onExit={onExit} why="Most people meet the internet on a phone. Before writing code, app designers sketch the screens and how people move between them, then tap through it like a real app to find confusing parts." />
       <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', alignItems: 'start' }}>
         <section className="card" style={{ marginTop: 0 }}>
           <label>App name<input value={doc.name} maxLength={40} onChange={(e) => change({ ...doc, name: e.target.value })} /></label>
