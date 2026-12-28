@@ -463,3 +463,18 @@ body.kid.app-on .install-arrow { bottom: calc(104px + env(safe-area-inset-bottom
   .brandbar .btn-link { min-height: 40px; padding: 6px 14px; font-size: 0.95rem; }
   .brandbar img { max-width: 130px; height: auto; }
 }
+
+/* Site footer */
+.sitefoot { margin-top: 72px; border-top: 1px solid var(--line); padding-top: 40px; color: var(--ink-soft); font-size: 0.95rem; }
+.sitefoot-top { display: grid; grid-template-columns: minmax(220px, 1.2fr) 3fr; gap: 40px; }
+.sitefoot-brand p { margin: 12px 0; max-width: 34ch; line-height: 1.55; }
+.sitefoot-cols { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 24px; }
+.sitefoot-cols h2 { font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); margin: 0 0 12px; }
+.sitefoot-cols ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.sitefoot a:not(.btn-link) { color: inherit; text-decoration: none; }
+.sitefoot a:not(.btn-link):hover, .sitefoot a:not(.btn-link):focus-visible { color: var(--brand); text-decoration: underline; }
+.sitefoot-trust { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 32px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 0.88rem; }
+.sitefoot-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; padding: 16px 0 28px; font-size: 0.85rem; }
+.sitefoot-bottom p { margin: 0; }
+@media (max-width: 760px) { .sitefoot-top { grid-template-columns: 1fr; } .sitefoot-cols { grid-template-columns: repeat(2, 1fr); } }
+.joinform { display: grid; gap: 14px; position: relative; }
