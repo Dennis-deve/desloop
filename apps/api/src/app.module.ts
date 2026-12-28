@@ -35,6 +35,7 @@ import { ReportsModule } from './reports/reports.module';
 import { ExamsModule } from './exams/exams.module';
 import { StudioModule } from './studio/studio.module';
 import { SyncModule } from './sync/sync.module';
+import { WaitlistModule } from './waitlist/waitlist.module';
 
 @Module({
   imports: [
@@ -57,7 +58,7 @@ import { SyncModule } from './sync/sync.module';
     SchoolModule,
     BillingModule,
     StudioModule,
-    StaffModule, PathModule, NotifyModule, ConnectModule, ProjectsModule, RetentionModule, OlympiadsModule,
+    StaffModule, PathModule, NotifyModule, ConnectModule, ProjectsModule, RetentionModule, OlympiadsModule, WaitlistModule,
     AccountModule,
     InsightsModule,
     AssistantsModule,

@@ -8,6 +8,7 @@ import { useT } from './use-t';
 import { Loop } from './mascot';
 
 import { SiteLinks } from './site-links';
+import { SiteFooter } from './site-footer';
 
 export function Landing() {
   const t = useT();
@@ -31,7 +32,7 @@ export function Landing() {
           <p className="eyebrow">Learn · Build · Launch</p>
           <h1>Learn real technology skills. <span className="gradient-text">Build things that matter.</span></h1>
           <p className="lead">For ages 7 to 77. Made for Africa first, so it works on a phone, on a slow connection, and with no connection at all.</p>
-          <div className="cta-row"><a className="btn-link" href="/signup" data-testid="cta-start">{t('landing.start')}</a><a className="btn-link ghost" href="/how-it-works">{t('landing.how')}</a></div>
+          <div className="cta-row"><a className="btn-link" href="/signup" data-testid="cta-start">{t('landing.start')}</a><a className="btn-link ghost" href="/how-it-works">{t('landing.how')}</a><a className="btn-link ghost" href="/waitlist" data-testid="cta-waitlist">Join the launch list</a></div>
         </div>
         <div className="codepanel" aria-label="Example of a lesson working offline">
           <header><span>robot-dance.js</span><span className="tag">● offline</span></header>
@@ -63,13 +64,4 @@ robot.say("I can dance!");`}</pre>
   );
 }
 
-export function LandingFooter() {
-  return (
-    <footer className="foot">
-      <p>desloop Academy by Destech Solutions. Children sign in with the username their parent made for them. Adults can sign up themselves.</p>
-      <nav aria-label="More about desloop" style={{ display: 'flex', gap: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
-        <a href="/guides">Free guides</a><a href="/safety">Child safety</a><a href="/community-rules">Community rules</a><a href="/referral-terms">Earn by sharing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/signin">Sign in</a>
-      </nav>
-    </footer>
-  );
-}
+export function LandingFooter() { return <SiteFooter />; }
