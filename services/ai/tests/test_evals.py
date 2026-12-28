@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 
 from app.gateway import Gateway
 from evals.run import CASES, compare, judge, report, run_cases

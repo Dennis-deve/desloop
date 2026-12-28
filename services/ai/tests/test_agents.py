@@ -1,4 +1,3 @@
-import pytest
 
 from app.agents import CARE_MESSAGE, build_graph
 from app.gateway import Gateway
@@ -82,7 +81,7 @@ async def test_explain_agent_is_grounded_in_facts_and_tuned_to_age():
 
 
 async def test_explain_uses_a_different_tone_for_teens_and_a_default_when_unknown():
-    a, b, c = Fake(), Fake(), Fake()
+    a, b, _c = Fake(), Fake(), Fake()
     await run(a, agent="explain", age_band="13-17")
     await run(b, agent="explain", age_band=None)
     assert "13 to 17" in a.calls[0][0]["content"]

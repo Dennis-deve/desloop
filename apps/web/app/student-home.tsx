@@ -36,7 +36,7 @@ import { useModules } from '../lib/modules';
 type Progress = { furthestStep: number; completed: boolean };
 
 export function StudentHome({ onSignOut }: { onSignOut: () => void }) {
-  const [ready, setReady] = useState(true);
+  const [ready] = useState(true);
   const [online, setOnline] = useState(true);
   const [pending, setPending] = useState(0);
   const [status, setStatus] = useState('');

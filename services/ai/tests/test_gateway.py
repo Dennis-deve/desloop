@@ -1,6 +1,5 @@
 from datetime import date, timedelta
 
-import pytest
 
 from app.circuit import CircuitBreaker
 from app.gateway import Gateway, scrub
