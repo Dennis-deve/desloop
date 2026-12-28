@@ -1,4 +1,4 @@
-import { BadGatewayException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadGatewayException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { APP_CONFIG, AppConfig } from '../config';
 import { randomInt } from 'node:crypto';
 import { NotifyService } from '../notify/notify.service';

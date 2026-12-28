@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
-import { APP_CONFIG, AppConfig, Plan } from '../config';
+import { APP_CONFIG, AppConfig } from '../config';
 import { DatabaseService } from '../db/database.service';
 import { person } from '../grow/common';
 import { MarketService } from '../grow/market';

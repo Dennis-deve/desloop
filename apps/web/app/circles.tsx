@@ -234,7 +234,7 @@ export function Investors() {
 export function Agents() {
   const mine = useLoad<{ listings: any[] }>('/market/my-listings');
   const all = useLoad<{ listings: any[] }>('/market/listings');
-  const { error, ok, run } = useRun(async () => { await mine.load(); await all.load(); });
+  const { error, ok } = useRun(async () => { await mine.load(); await all.load(); });
   const [f, setF] = useState({ name: '', purpose: '', instructions: '', greeting: '', licence: 'personal-use', price: '0' });
   const [chat, setChat] = useState<{ id: string; name: string; greeting: string } | null>(null);
   const [lines, setLines] = useState<{ who: 'me' | 'agent'; text: string }[]>([]);

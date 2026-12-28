@@ -20,9 +20,6 @@ export interface ModuleDef {
 }
 
 const ALL: Role[] = ['student', 'parent', 'teacher', 'school_admin'];
-const lab = (key: string, name: string, description: string, phase: ModuleDef['phase'] = 3): ModuleDef => ({
-  key, name, group: 'Labs', description, audience: ['student'], built: false, phase,
-});
 const grow = (key: string, name: string, description: string, audience: Role[], phase: ModuleDef['phase'] = 4, built = false): ModuleDef => ({
   key, name, group: 'Growth', description, audience, built, phase, ...(built ? { offByDefault: true } : {}),
 });
