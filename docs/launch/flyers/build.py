@@ -1,5 +1,5 @@
-"""Builds the three flyers (HTML and PDF) with a QR code each.  Usage: python3 build.py https://your-site.example
-Needs: pip install qrcode, and Playwright's Chromium (npx playwright install chromium) for the PDFs."""
+"""Builds the three flyers (HTML and PNG images) with a QR code each.  Usage: python3 build.py https://your-site.example
+Needs: pip install qrcode, and Playwright's Chromium (npx playwright install chromium) for the images."""
 import base64, io, subprocess, sys, pathlib
 import qrcode, qrcode.image.svg
 
@@ -51,5 +51,5 @@ for name, html in FLYERS.items():
     (HERE / f'{name}.html').write_text(html, encoding='utf-8')
     subprocess.run(['node', '-e', f"""
 const {{ chromium }} = require('playwright');
-(async () => {{ const b = await chromium.launch(); const p = await b.newPage(); await p.goto('file://{HERE}/{name}.html'); await p.pdf({{ path: '{HERE}/{name}.pdf', format: 'A4', printBackground: true }}); await b.close(); }})();"""], check=True, cwd='/home/claude/desloop/apps/web')
+(async () => {{ const b = await chromium.launch(); const p = await b.newPage({{ viewport: {{ width: 794, height: 1123 }}, deviceScaleFactor: 3 }}); await p.goto('file://{HERE}/{name}.html'); await p.screenshot({{ path: '{HERE}/{name}.png' }}); await b.close(); }})();"""], check=True, cwd='/home/claude/desloop/apps/web')
     print('made', name)

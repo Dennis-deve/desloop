@@ -81,7 +81,7 @@ You are the founder and CEO. People who fund the project and people who join the
 **Who.** Three people, each with a clear job: (1) business development and partnerships, (2) schools and community sales, (3) promotion and marketing. A fourth role (operations and support) can come later.
 
 **How to find them.**
-- Post the flyer (`docs/launch/flyers/flyer-2-join-the-team.pdf`) in universities, tech hubs, church and youth groups, and WhatsApp groups of teachers and graduates.
+- Post the flyer (`docs/launch/flyers/flyer-2-join-the-team.png`) in universities, tech hubs, church and youth groups, and WhatsApp groups of teachers and graduates.
 - Share the link `/join-team`. Everyone who applies lands in the admin **Waitlist and applications** panel under "Team applicants".
 - Ask your network for introductions. The best early hires usually come that way.
 
@@ -107,7 +107,7 @@ Admin → **📋 Waitlist and applications**:
 
 ## 7. The flyers
 
-Three A4 flyers in `docs/launch/flyers/` (PDF to print, HTML to edit):
+Three A4 flyers in `docs/launch/flyers/` (PNG images to share or print, HTML to edit):
 1. **Waitlist**: for parents, adults, schools.
 2. **Join the team**: the call for the three founding members.
 3. **Partners and promoters**: for teachers, communities and organisations. It says it is not an offer of shares.
