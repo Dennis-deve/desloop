@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 
 interface Week { week: number; title: string; goal: string; tool: string }
-export interface CourseInfo { id: string; title: string; path: 'kids' | 'adult' | 'both'; position: number; band: string; level: string; free: boolean; weeks: number; summary: string; outcomes: string[]; outline: Week[]; live: boolean; code: string | null; trackName: string | null; ages: string | null; studio: string | null; detail: string | null; projects: string[]; offline: string | null }
+export interface CourseInfo { id: string; title: string; path: 'kids' | 'adult' | 'both'; position: number; band: string; level: string; free: boolean; weeks: number; summary: string; outcomes: string[]; outline: Week[]; live: boolean; code: string | null; trackName: string | null; ages: string | null; studio: string | null; detail: string | null; projects: string[]; offline: string | null; framework?: string | null }
 const BAND: Record<string, string> = { '7-12': 'Ages 7 to 12', '13-17': 'Ages 13 to 17', adult: 'Adults', all: 'Everyone' };
 
 /** The whole curriculum: the fixed path for children and teens, and the courses adults can order themselves. */
@@ -36,6 +36,7 @@ export function CurriculumView() {
               </summary>
               {c.trackName && <p className="note">Track: {c.trackName}</p>}
               {c.detail && <p>{c.detail}</p>}
+              {c.framework && <p data-testid={`framework-${c.id}`}><b>Lines up with:</b> {c.framework}</p>}
               {c.studio && <p><b>Studio tool:</b> {c.studio}{c.offline ? ` · Offline: ${c.offline}` : ''}</p>}
               <h4>You will be able to</h4>
               <ul>{c.outcomes.map((o) => <li key={o}>{o}</li>)}</ul>

@@ -54,7 +54,7 @@ export class AssistantsService {
   async video(staffId: string, d: { title: string; ageBand: string; text: string }) {
     const r = await this.ask('video', `Title: ${d.title}\nAge band: ${d.ageBand}\nLesson text:\n${d.text}`);
     await this.audit.log({ actorId: staffId, action: 'assist.video', entity: 'lesson', meta: { title: d.title } });
-    return { script: r.text, source: r.source, note: 'This is a script to record. desloop does not render video.' };
+    return { script: r.text, source: r.source, note: 'desloop turns this script into a video in your browser.' };
   }
 
   /** Ranks only learners who chose to be visible. The AI sees headline and skills, never names or contacts. */

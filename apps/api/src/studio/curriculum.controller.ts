@@ -15,7 +15,7 @@ const promptSchema = z.object({ body: z.string().trim().min(20).max(2000) }).str
 const toolName = (k: string) => (k === 'inapp' ? 'In-app lab' : TOOLS.find((t) => t.key === k)?.name ?? k);
 const publicShape = (c: CurriculumCourse) => ({
   id: c.id, title: c.title, path: c.path, position: c.position, band: c.band, level: c.level, free: c.free, weeks: c.weeks, summary: c.summary, outcomes: c.outcomes,
-  code: c.code ?? null, trackName: c.trackName ?? null, ages: c.ages ?? null, studio: c.studio ?? null, detail: c.detail ?? null, projects: c.projects ?? [], offline: c.offline ?? null,
+  code: c.code ?? null, trackName: c.trackName ?? null, ages: c.ages ?? null, studio: c.studio ?? null, detail: c.detail ?? null, projects: c.projects ?? [], offline: c.offline ?? null, framework: c.framework ?? null,
   outline: c.outline.map((x, i) => ({ week: i + 1, title: x.title, goal: x.goal, tool: toolName(x.tool) })),
 });
 

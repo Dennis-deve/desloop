@@ -1,4 +1,5 @@
 'use client';
+import { VideoStudio } from './video-studio';
 import { useState } from 'react';
 import { api } from '../lib/api';
 import { Msg, errText } from './ui-bits';
@@ -67,7 +68,7 @@ export function AssistButton({ path, label = '🤖 Suggest' }: { path: string; l
   );
 }
 
-/** Video Production agent: turns a lesson's text into a script a teacher can record. It does not render video. */
+/** Video Production agent: turns a lesson's text into a script, then into a real video (animated scenes, captions and a voice) that plays here and downloads as a file. */
 export function VideoScript() {
   const [f, setF] = useState({ title: '', ageBand: '7-12', text: '' });
   const [script, setScript] = useState('');
@@ -76,13 +77,13 @@ export function VideoScript() {
   async function go() { setBusy(true); setError(''); setScript(''); try { setScript((await api<{ script: string }>('POST', '/assist/video', f)).script); } catch (e) { setError(errText(e)); } finally { setBusy(false); } }
   return (
     <Section title="🎬 Video script writer">
-      <p style={{ marginTop: 0 }}>Paste a lesson and get a script with narration, on-screen text and shots for a teacher to record. It writes the script only; desloop does not make the video.</p>
+      <p style={{ marginTop: 0 }}>Paste a lesson and get a script, then a real video: animated scenes, captions and a voice. Play it here, or make a video file to download.</p>
       <Msg error={error} />
       <label>Title <input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>{' '}
       <label>Age <select value={f.ageBand} onChange={(e) => setF({ ...f, ageBand: e.target.value })}><option>7-12</option><option>13-17</option><option>adult</option></select></label>
       <textarea rows={5} style={{ width: '100%' }} placeholder="Lesson text (at least 20 characters)" value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} data-testid="video-text" />
-      <button onClick={go} disabled={busy || f.title.length < 3 || f.text.length < 20} data-testid="video-go">{busy ? 'Writing…' : 'Write script'}</button>
-      {script && <pre data-testid="video-script" style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}>{script}</pre>}
+      <button onClick={go} disabled={busy || f.title.length < 3 || f.text.length < 20} data-testid="video-go">{busy ? 'Writing…' : 'Write script and video'}</button>
+      {script && <><VideoStudio script={script} title={f.title} ageBand={f.ageBand} /><details><summary>Read the script</summary><pre data-testid="video-script" style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}>{script}</pre></details></>}
     </Section>
   );
 }

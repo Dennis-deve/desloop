@@ -1,6 +1,7 @@
 import { CourseBuilderService } from '../src/studio/course-builder.service';
 import { TOOLS, toolsFor } from '../src/connect/environments';
 import { CURRICULUM, defaultPrompt } from '../src/studio/curriculum';
+import { ADULT_ORDER, KIDS_ORDER } from '../src/studio/curriculum-extra';
 import { PASSWORD, TestApp, createTestApp, http, registerParent, resetDb } from './helpers';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
@@ -37,6 +38,18 @@ describe('curriculum data', () => {
   });
 });
 
+describe('curriculum from the Ghana, Cambridge and Oxford syllabi', () => {
+  it('lists every course once in the orders, and no course is shorter than a month', () => {
+    const ids = CURRICULUM.map((c) => c.id);
+    expect([...KIDS_ORDER].sort()).toEqual(ids.filter((id) => CURRICULUM.find((c) => c.id === id)!.path !== 'adult').sort());
+    expect([...ADULT_ORDER].sort()).toEqual(ids.filter((id) => CURRICULUM.find((c) => c.id === id)!.path === 'adult').sort());
+    for (const c of CURRICULUM) expect(c.weeks).toBeGreaterThanOrEqual(4);
+    expect(CURRICULUM.filter((c) => c.framework).length).toBeGreaterThanOrEqual(14);
+    expect(CURRICULUM.filter((c) => c.weeks > 4).length).toBeGreaterThanOrEqual(30);
+    for (const c of CURRICULUM.filter((x) => x.framework)) expect(c.framework).toMatch(/Ghana|Cambridge|Oxford/);
+  });
+});
+
 describe('curriculum in the app', () => {
   let t: TestApp; let admin: string; let svc: CourseBuilderService; let seen: any[];
   const call = (m: 'GET' | 'POST' | 'PUT' | 'DELETE', p: string, token?: string, body?: unknown) => http(t.baseUrl, m, p, { token, body });
@@ -60,7 +73,7 @@ describe('curriculum in the app', () => {
     expect(r.status).toBe(200);
     expect(r.body.courses.length).toBe(CURRICULUM.length);
     const web = r.body.courses.find((c: any) => c.id === 'web-start');
-    expect(web).toMatchObject({ live: true, free: true, weeks: 4 });
+    expect(web).toMatchObject({ live: true, free: true, weeks: 6 });
     expect(web.outline[0]).toMatchObject({ week: 1 });
     expect(r.body.courses.find((c: any) => c.id === 'cat-visual-logic').live).toBe(false);
     expect(r.body.courses.every((c: any) => !('prompt' in c))).toBe(true);
@@ -85,12 +98,12 @@ describe('curriculum in the app', () => {
 
     const started = await call('POST', '/studio/curriculum/cat-visual-logic/start', admin);
     expect(started.status).toBe(201);
-    expect(seen[0].body).toMatchObject({ extra: edited, band: '7-12', weeks: 4 });
+    expect(seen[0].body).toMatchObject({ extra: edited, band: '7-12', weeks: 6 });
     const row = (await t.db.query(`select position, free, active, audience from courses where id = 'cat-visual-logic'`)).rows[0];
-    expect(row).toMatchObject({ position: 3, free: false, active: false, audience: 'kids' });
+    expect(row).toMatchObject({ position: 5, free: false, active: false, audience: 'kids' });
     // a course on both paths is stored for everyone
     await call('POST', '/studio/curriculum/cat-fullstack-dev/start', admin);
-    expect((await t.db.query(`select audience, position from courses where id = 'cat-fullstack-dev'`)).rows[0]).toMatchObject({ audience: 'all', position: 10 });
+    expect((await t.db.query(`select audience, position from courses where id = 'cat-fullstack-dev'`)).rows[0]).toMatchObject({ audience: 'all', position: 18 });
     expect((await call('POST', '/studio/curriculum/cat-visual-logic/start', admin)).status).toBe(409); // already planned
 
     // editing again updates the existing plan's extra instructions
