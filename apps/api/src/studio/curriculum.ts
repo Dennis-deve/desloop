@@ -193,7 +193,7 @@ function buildPrompt(course: CurriculumCourse, keep: { detail: boolean; projects
     ...(course.studio ? [`STUDIO TOOL: ${course.studio}. Hints only: never give the full answer, give up to three escalating hints (concept, structure, then the exact spot).`] : []),
     `BY THE END THE LEARNER CAN: ${course.outcomes.join('; ')}.`,
     `WEEKLY PLAN (keep this order and one part per week):\n${weeks}`,
-    `Each week: read, try, then a practical that makes something the learner can show, and a short quiz. Explain what it is, what it does and where it is used in real life in Ghana and Africa. Never repeat a lesson from an earlier week.`,
+    `Each week: read, try, then a practical that makes something the learner can show, and a short quiz. Explain what it is, what it does and where it is used in real life in Ghana. Never repeat a lesson from an earlier week.`,
   ].join('\n');
   return text;
 }

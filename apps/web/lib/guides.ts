@@ -19,7 +19,7 @@ export const GUIDES: Guide[] = [
     sections: [
       { h: 'CSS makes pages look good', p: ['CSS stands for Cascading Style Sheets. If HTML is the structure of a page, CSS is the style: colours, fonts, sizes, spacing and layout.', 'The same HTML can look plain or beautiful depending on its CSS.'] },
       { h: 'How a CSS rule is written', p: ['A rule has a selector (what to style) and declarations (how to style it) inside curly brackets. For example: h1 { color: blue; } turns every main heading blue.', 'Each declaration is a property, a colon, a value and a semicolon. background-color changes the background. font-size changes the size of text.'] },
-      { h: 'Where CSS is used in real life', p: ['Every website you like the look of uses CSS. Brands use it to keep the same colours and fonts everywhere. It also makes pages adjust to small phone screens, which matters because most people in Africa browse on a phone.'] },
+      { h: 'Where CSS is used in real life', p: ['Every website you like the look of uses CSS. Brands use it to keep the same colours and fonts everywhere. It also makes pages adjust to small phone screens, which matters because most people browse on a phone.'] },
     ],
     try: 'h1 { color: blue; }\nbody { background-color: lightyellow; }',
   },

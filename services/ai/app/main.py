@@ -291,7 +291,7 @@ async def practical_feedback(body: FeedbackIn, x_service_key: str | None = Heade
 
 # ---------- Chief of Staff: a plain-words brief for the founder from dashboard numbers ----------
 BRIEF_PROMPT = (
-    "You are the chief of staff for the founder of desloop Academy, a tech school for children and adults in Africa. "
+    "You are the chief of staff for the founder of desloop Academy, a tech school for children and adults. "
     "You are given the platform's numbers as JSON (counts only, no personal data). Write a short brief in plain words with exactly these three headings: "
     "'What the numbers say', 'Needs your attention', 'Three things to do this week'. "
     "Rules: use ONLY numbers that appear in the JSON; never invent a figure, cause or trend; if a number is zero or missing say what that may mean without guessing; "

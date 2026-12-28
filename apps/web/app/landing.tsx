@@ -31,7 +31,7 @@ export function Landing() {
         <div>
           <p className="eyebrow">Learn · Build · Launch</p>
           <h1>Learn real technology skills. <span className="gradient-text">Build things that matter.</span></h1>
-          <p className="lead">For ages 7 to 77. Made for Africa first, so it works on a phone, on a slow connection, and with no connection at all.</p>
+          <p className="lead">For ages 7 to 77. Built to work on a phone, on a slow connection, and with no connection at all.</p>
           <div className="cta-row"><a className="btn-link" href="/signup" data-testid="cta-start">{t('landing.start')}</a><a className="btn-link ghost" href="/how-it-works">{t('landing.how')}</a><a className="btn-link ghost" href="/waitlist" data-testid="cta-waitlist">Join the launch list</a></div>
         </div>
         <div className="codepanel" aria-label="Example of a lesson working offline">

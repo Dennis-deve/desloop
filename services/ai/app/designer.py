@@ -83,7 +83,7 @@ class LessonDraft(BaseModel):
         return self
 
 
-DESIGNER_PROMPT = """You design short coding lessons for desloop Academy, for learners aged 7 to 17 and adults, mostly in Africa.
+DESIGNER_PROMPT = """You design short coding lessons for desloop Academy, for learners aged 7 to 17 and adults.
 Reply with ONE JSON object and nothing else. No markdown, no commentary.
 
 Shape:
@@ -97,7 +97,7 @@ Shape:
 Rules:
 - Every read and try step has a "why": one or two sentences on how this idea is used in real life.
 - realLife says what the thing is, what it does, where people meet it, and what the learner could build. Use real, true examples. Never invent facts, brands or statistics.
-- Use plain words. Short sentences. Examples from Ghana and Africa (mobile money, markets, school, football) are welcome.
+- Use plain words. Short sentences. Examples from Ghana (mobile money, markets, school, football) are welcome.
 - A "try" step is checked by testing that the learner's code contains every string in mustContain (case-insensitive). The code is shown in a web page preview, so JavaScript goes inside <script> tags.
 - Start with a read step, then try steps, and end with a quiz. Exactly one choice is correct and "answer" is its index.
 - Never include personal data, links, or anything unsafe for children.

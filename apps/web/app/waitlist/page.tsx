@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { SitePage } from '../site-page';
 import { JoinForm } from '../waitlist-form';
 
-export const metadata: Metadata = { title: 'Join the waitlist · desloop Academy', description: 'Be first in when desloop Academy opens: tech skills for ages 7 to adult, built for Africa, working offline.', alternates: { canonical: '/waitlist' } };
+export const metadata: Metadata = { title: 'Join the waitlist · desloop Academy', description: 'Be first in when desloop Academy opens: tech skills for ages 7 to adult, working offline.', alternates: { canonical: '/waitlist' } };
 
 export default function Page() {
   return (
