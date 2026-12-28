@@ -255,6 +255,15 @@ function PracticalStep({ step, lessonId, index, onDone, last, saving }: { step: 
   const opt = options[Math.min(pick, options.length - 1)];
   const tool = opt && opt.tool !== 'inapp' ? tools?.find((t) => t.key === opt.tool) : undefined;
   useEffect(() => { if (opt?.tool === 'inapp') setCode(opt.starter ?? ''); }, [opt?.tool, pick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The circuit lab saves straight to this lesson. Look for that project when the learner comes back, so the step can be finished.
+  const isCircuit = tool?.key === 'circuit-lab';
+  useEffect(() => {
+    if (!isCircuit) return;
+    const check = () => api('GET', `/projects/lesson/${lessonId}`).then((d) => { const list = (d?.projects ?? d ?? []) as { text?: string | null; verified?: boolean }[]; if (Array.isArray(list) && list.some((p) => (p.text ?? '').includes('desloop-circuit:'))) setSaved((s) => s ?? { verified: false }); }).catch(() => undefined);
+    check(); window.addEventListener('focus', check); document.addEventListener('visibilitychange', check);
+    return () => { window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); };
+  }, [isCircuit, lessonId]);
+  const openHref = tool ? `${tool.newProjectUrl ?? tool.url}${isCircuit ? `?lesson=${encodeURIComponent(lessonId)}&step=${index}` : ''}` : '';
   const canLink = !!tool && !!tool.shareHint && /link|address/i.test(tool.shareHint);
 
   async function save() {
@@ -289,7 +298,7 @@ function PracticalStep({ step, lessonId, index, onDone, last, saving }: { step: 
         {tool?.note && <p className="note">{tool.note}</p>}
         <p><b>Bring back:</b> {opt.deliverable}</p>
 
-        {tool && <p><a className="btn-link" href={tool.newProjectUrl ?? tool.url} target="_blank" rel="noopener noreferrer" data-testid="open-tool">Open {tool.name} ↗</a></p>}
+        {tool && <p><a className="btn-link" href={openHref} target="_blank" rel="noopener noreferrer" data-testid="open-tool">Open {tool.name} ↗</a></p>}
 
         {opt.tool === 'inapp' ? (<>
           <textarea className="code" aria-label="Your code" value={code} onChange={(e) => setCode(e.target.value)} rows={7} spellCheck={false} />

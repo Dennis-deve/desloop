@@ -17,4 +17,14 @@ await p.click('[data-testid=toggle-s1]'); await p.click('[data-testid=toggle-s2]
 console.log('after both switches LED:', (await lit()).toFixed(2));
 await p.screenshot({ path: '/tmp/circuit.png' });
 await p.click('[data-testid=circuit-save]'); await p.waitForSelector('text=Saved to your projects', { timeout: 8000 }).then(() => console.log('saved to projects: ok'), () => console.log('save: FAILED'));
+await p.selectOption('[data-testid=circuit-example]', 'blink'); await p.click('[data-testid=circuit-run]'); await p.waitForTimeout(2500);
+console.log('blink time chip:', await p.locator('[data-testid=circuit-time]').innerText());
+await p.click('[data-testid=circuit-run]');
+await p.click('[data-testid=circuit-check]'); await p.waitForTimeout(400);
+console.log('challenge blink done:', (await p.locator('[data-testid=challenge-blink]').innerText()).startsWith('✅'));
+await p.selectOption('[data-testid=circuit-example]', 'traffic'); await p.click('[data-testid=circuit-run]'); await p.waitForTimeout(500); await p.click('[data-testid=circuit-run]');
+await p.click('[data-testid=circuit-check]'); await p.waitForTimeout(400);
+console.log('challenge traffic done:', (await p.locator('[data-testid=challenge-traffic]').innerText()).startsWith('✅'));
+await p.selectOption('[data-testid=circuit-example]', 'led');
+await p.locator('[data-testid=wire]').first().click({ force: true }); console.log('wire delete button shown:', await p.locator('[data-testid=wire-delete]').count());
 await b.close();

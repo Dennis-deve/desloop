@@ -65,3 +65,32 @@ test('a short circuit is reported, an empty or battery-less circuit is calm, and
 });
 
 test('Ohm helper text', () => { assert.equal(C.ohms(5, 250).text, '5.00 V ÷ 250 Ω = 20.0 mA'); });
+
+test('capacitor: through 10k and 100 uF it charges like 1 - e^(-t/RC), about 63% after one second', () => {
+  const e = C.example('rc'); const closed = e.parts.map((p) => (p.id === 's1' ? { ...p, on: true } : p));
+  let at1 = 0; const last = C.run(closed, e.wires, 5, 0.01, (r, t) => { if (Math.abs(t - 0.99) < 0.006) at1 = r.cap['c1']; });
+  near(at1, 5 * (1 - Math.exp(-1)), 0.15, 'volts after 1 s'); assert.ok(last.cap['c1'] > 4.9, `after 5 s ${last.cap['c1']}`);
+  const open = C.run(e.parts, e.wires, 2, 0.02); assert.ok(open.cap['c1'] < 0.01, 'switch open: nothing charges');
+});
+
+test('transistor has gain: a weak base current caps the collector current at about 100 times the base current', () => {
+  const build = (rb: number, rc: number): { parts: C.Part[]; wires: C.Wire[] } => ({ parts: [{ id: 'b1', kind: 'battery', x: 0, y: 0, value: 5 }, { id: 'rb', kind: 'resistor', x: 0, y: 0, value: rb }, { id: 'rc', kind: 'resistor', x: 0, y: 0, value: rc }, { id: 't1', kind: 'npn', x: 0, y: 0, value: 0 }],
+    wires: [{ id: '1', a: 'b1.+', b: 'rb.a' }, { id: '2', a: 'rb.b', b: 't1.b' }, { id: '3', a: 'b1.+', b: 'rc.a' }, { id: '4', a: 'rc.b', b: 't1.c' }, { id: '5', a: 't1.e', b: 'b1.-' }] });
+  const weak = build(100000, 100); const w = C.simulate(weak.parts, weak.wires); const ib = (5 - 0.7) / 100000;
+  near(w.current['t1'], 100 * ib, 0.0006, 'active collector current'); assert.ok(w.volt['t1.c'] > 3, 'the collector is held up: the transistor cannot pass what the load asks');
+  const strong = build(1000, 1000); const s = C.simulate(strong.parts, strong.wires); assert.ok(s.volt['t1.c'] < 0.5, `saturated, collector ${s.volt['t1.c']}`);
+});
+
+test('clock blinks an LED; the traffic sequencer lights red, yellow, green one at a time', () => {
+  const b = C.example('blink'); const lit: number[] = []; C.run(b.parts, b.wires, 2, 0.05, (r) => lit.push(r.lit['d1']));
+  assert.ok(lit.some((x) => x > 0.3) && lit.some((x) => x === 0), 'blinks on and off');
+  const t = C.example('traffic'); const seen = new Set<string>(); let overlap = false;
+  C.run(t.parts, t.wires, 7, 0.02, (r) => { const on = ['dr', 'dy', 'dg'].filter((l) => r.lit[l] > 0.2); on.forEach((l) => seen.add(l)); if (on.length > 1) overlap = true; });
+  assert.deepEqual([...seen].sort(), ['dg', 'dr', 'dy']); assert.equal(overlap, false);
+});
+
+test('a NOT gate fed from its own output oscillates when time moves, instead of failing to settle', () => {
+  const parts: C.Part[] = [{ id: 'b1', kind: 'battery', x: 0, y: 0, value: 5 }, { id: 'n1', kind: 'not', x: 0, y: 0, value: 0 }];
+  const wires: C.Wire[] = [{ id: '1', a: 'n1.y', b: 'n1.a' }]; const seen = new Set<number>(); C.run(parts, wires, 0.5, 0.02, (r) => seen.add(r.gate['n1']));
+  assert.equal(seen.size, 2);
+});
