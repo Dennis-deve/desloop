@@ -21,7 +21,7 @@ export function CurriculumView() {
         <button className={which === 'kids' ? '' : 'ghost'} onClick={() => setWhich('kids')} data-testid="cur-kids">Children and teens</button>
         <button className={which === 'adult' ? '' : 'ghost'} onClick={() => setWhich('adult')} data-testid="cur-adult">Adults</button>
       </div>
-      <p className="note">{which === 'kids' ? 'Children follow these courses in order. Each one is about a month, and the first is free. Courses marked 14+ are on both paths.' : 'Adults choose the order, one course at a time. Each one is about a month, and the first is free. Courses marked 14+ are on both paths.'}</p>
+      <p className="note">{which === 'kids' ? 'Children follow these courses in order. Each one runs six weeks, and the first is free. Courses marked 14+ are on both paths.' : 'Adults choose the order, one course at a time. Each one runs six weeks, and the first is free. Courses marked 14+ are on both paths.'}</p>
       <ol style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 12 }}>
         {list.map((c, i) => (
           <li key={c.id} className="card" data-testid={`course-${c.id}`}>
