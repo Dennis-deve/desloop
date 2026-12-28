@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Curriculum · desloop Academy', desc
 
 export default function Page() {
   return (
-    <SitePage path="/curriculum" eyebrow="Curriculum" title="Every course, week by week" intro="Each course is about a month. Every week ends with something you make in a real tool.">
+    <SitePage path="/curriculum" eyebrow="Curriculum" title="Every course, week by week" intro="Every course runs six weeks (never less than a month). Every week ends with something you make in a real tool.">
       <CurriculumView />
     </SitePage>
   );

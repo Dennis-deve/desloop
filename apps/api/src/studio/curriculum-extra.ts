@@ -6,7 +6,7 @@ import type { CurriculumCourse, Week } from './curriculum';
  *  - Cambridge: Primary and Lower Secondary Computing, IGCSE and O Level Computer Science, IGCSE ICT.
  *  - Oxford: Oxford International Curriculum Computing and OxfordAQA International GCSE Computer Science.
  * The wording, projects and practicals are our own. Nothing here is copied from those documents, and these courses do not prepare for an exam by themselves.
- * Every course is at least four weeks (one month); the bigger topics run six.
+ * Every course is six weeks each (the shortest allowed is four, one month).
  */
 const w = (title: string, goal: string, tool: string): Week => ({ title, goal, tool });
 type NewCourse = Omit<CurriculumCourse, 'weeks' | 'position' | 'free'>;
@@ -131,8 +131,8 @@ export const NEW_COURSES: NewCourse[] = [
 ];
 
 /**
- * Extra weeks for the existing courses, so each one covers its whole topic instead of stopping at four weeks.
- * They are added after the original four weeks, in this order.
+ * Extra weeks for the existing courses, so each one covers its whole topic instead of stopping at one month.
+ * They are added after the original weeks, in this order.
  */
 export const EXTENSIONS: Record<string, Week[]> = {
   'web-start': [w('Forms and lists', 'Lists, tables and a simple form on your page.', 'inapp'), w('Show the world', 'Check your page on a phone, fix it and share it with family.', 'inapp')],
