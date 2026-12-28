@@ -25,9 +25,6 @@ export function SiteFooter() {
           ))}
         </nav>
       </div>
-      <div className="sitefoot-trust">
-        <span>🔒 Children&apos;s accounts are made by a parent</span><span>🚫 No private messages to children</span><span>📴 Works offline</span><span>🇬🇭 Made in Ghana for Africa</span>
-      </div>
       <div className="sitefoot-bottom">
         <p>© {year} desloop Academy, a product of {LEGAL.operator}.{LEGAL.registration ? ` Registered company no. ${LEGAL.registration}.` : ''}{LEGAL.dpcNumber ? ` Data Protection Commission registration ${LEGAL.dpcNumber}.` : ''} All rights reserved.</p>
         <p>{LEGAL.email ? <>Contact: <a href={`mailto:${LEGAL.email}`}>{LEGAL.email}</a></> : <>Contact us through the <a href="/join-team">team page</a> or <a href="/invest">partners page</a>.</>}</p>
