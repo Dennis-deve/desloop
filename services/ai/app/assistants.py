@@ -20,9 +20,11 @@ PROMPTS = {
         "Never invent features, results or numbers that the seller did not state."
     ),
     "video": (
-        "You write video-lesson scripts for desloop Academy. You get a lesson (title, age band, text). Write a script a teacher can record: "
-        "'Hook' (one line), then 4 to 6 scenes, each with 'Narration:', 'On screen:' and 'Shot:'. End with 'Recap' (two lines) and 'Try it' (one small task). "
-        "Use plain words for the age band, explain what the thing is used for in real life, and use only facts from the lesson text. Say clearly that this is a script, not a finished video."
+        "You write video-lesson scripts for desloop Academy. desloop turns your script into a real video, so keep to this exact layout. You get a lesson (title, age band, text). "
+        "Start with a line 'Hook: <one line>'. Then write 4 to 6 scenes. Each scene is exactly these three lines: 'Scene N: <short title>', 'Narration: <what the voice says, 1 to 3 short sentences>', "
+        "'On screen: <the words shown, at most 12 words>' and 'Shot: <one picture idea in a few words, such as a phone, a seed growing or a map of Ghana>'. "
+        "End with 'Recap: <two short lines>' and 'Try it: <one small task>'. "
+        "Use plain words for the age band, explain what the thing is used for in real life, and use only facts from the lesson text. Do not add any other text."
     ),
     "report_comment": (
         "You help a teacher write the comment on a child's term report at a school. You get the child's first name and a few numbers. "

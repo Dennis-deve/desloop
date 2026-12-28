@@ -41,7 +41,10 @@ describe('staff assistants', () => {
 
   it('video script is admin only', async () => {
     const body = { title: 'What is HTML', ageBand: '7-12', text: 'HTML is the language that gives web pages their structure.' };
-    expect((await call('POST', '/assist/video', admin, body)).body.note).toContain('does not render');
+    expect((await call('POST', '/assist/video', admin, body)).body.note).toContain('into a video');
+    // the narrator route is admin only, and answers 503 when no voice server is set
+    expect((await call('POST', '/assist/video/speak', admin, { text: 'Hello class' })).status).toBe(503);
+    expect((await call('POST', '/assist/video/speak', (await registerParent(t.baseUrl, 'plain2@example.com')).accessToken, { text: 'Hello' })).status).toBe(403);
     const plain = await registerParent(t.baseUrl, 'plain@example.com');
     expect((await call('POST', '/assist/video', plain.accessToken, body)).status).toBe(403);
   });

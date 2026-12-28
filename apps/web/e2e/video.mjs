@@ -1,0 +1,31 @@
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const API = 'http://localhost:3001'; const email = `vid${Date.now()}@example.com`; const pw = 'Str0ng!Passw0rd#1';
+await fetch(`${API}/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: pw, displayName: 'Video Admin', role: 'parent' }) });
+execSync(`psql -h 127.0.0.1 -p 5433 -U postgres -d desloop_e2e -c "update users set role='platform_admin' where lower(email)='${email}'"`, { env: { ...process.env, PGPASSWORD: 'postgres' } });
+const SCRIPT = `Hook: How does a phone find a taxi?\nScene 1: Satellites\nNarration: GPS uses satellites to find your place on a map.\nOn screen: GPS finds where you are\nShot: a phone with a map\nScene 2: Real life\nNarration: Riders and farmers use it every day.\nOn screen: Used every day\nShot: a farm\nRecap: GPS uses satellites.\nTry it: Find your school on a map.`;
+const wav = readFileSync('/tmp/tone.wav');
+for (const voiced of [false, true]) {
+  const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }); const p = await (await b.newContext({ viewport: { width: 1000, height: 1200 } })).newPage();
+  await p.route('**/assist/video', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ script: SCRIPT, source: 'test', note: '' }) }));
+  await p.route('**/assist/video/speak', (r) => voiced ? r.fulfill({ status: 200, contentType: 'audio/wav', body: wav }) : r.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"off"}' }));
+  await p.goto('http://localhost:3000/signin'); await p.fill('input[autocomplete=username]', email); await p.fill('input[type=password]', pw);
+  await Promise.all([p.waitForURL((u) => !u.pathname.startsWith('/signin')), p.click('button:has-text("Sign in")')]);
+  await p.goto('http://localhost:3000/admin'); await p.waitForSelector('[data-testid=video-text]');
+  await p.fill('input >> nth=-1', '').catch(() => {});
+  const box = p.locator('[data-testid=video-go]').locator('xpath=ancestor::*[contains(@class,"card") or self::section][1]');
+  await box.locator('input').first().fill('How GPS works'); await p.fill('[data-testid=video-text]', 'GPS uses satellites to find your place on a map. It is used by taxis and farmers.');
+  await p.click('[data-testid=video-go]'); await p.waitForSelector('[data-testid=video-studio]');
+  console.log(voiced ? 'VOICED' : 'SILENT', 'info:', await p.locator('[data-testid=video-info]').innerText());
+  await p.screenshot({ path: `/tmp/video-${voiced ? 'v' : 's'}.png`, clip: { x: 0, y: 0, width: 1000, height: 1200 } });
+  await p.click('[data-testid=video-record]'); await p.waitForSelector('[data-testid=video-download]', { timeout: 60000 });
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-testid=video-download]')]);
+  await dl.saveAs(`/tmp/out-${voiced ? 'v' : 's'}.webm`); const path = '/tmp/out-' + (voiced ? 'v' : 's') + '.webm'; const size = readFileSync(path).length; console.log('  file name:', dl.suggestedFilename());
+  console.log('  message:', await p.locator('[data-testid=video-msg]').innerText(), '| file bytes:', size);
+  const dur = await p.locator('[data-testid=video-result]').evaluate((v) => new Promise((res) => { v.onloadedmetadata = () => res(v.duration); if (v.readyState >= 1) res(v.duration); }));
+  console.log('  duration:', dur);
+  await b.close();
+}

@@ -1,11 +1,12 @@
 import { Band } from '../connect/environments';
+import { ADULT_ORDER, EXTENSIONS, KIDS_ORDER, NEW_COURSES } from './curriculum-extra';
 
 /** One week of a course: what is learned and the real tool used for that week's practical. */
 export interface Week { title: string; goal: string; tool: string }
 export interface CurriculumCourse {
   id: string; title: string; path: 'kids' | 'adult' | 'both';
   /** From the course catalog document: course code, the studio tool, age label, longer explanation, key projects and offline support. */
-  code?: string; studio?: string; ages?: string; detail?: string; projects?: string[]; offline?: string; trackName?: string; position: number; band: Band | 'all'; level: 'beginner' | 'improver' | 'builder';
+  code?: string; studio?: string; ages?: string; detail?: string; projects?: string[]; offline?: string; trackName?: string; /** The public curricula this course lines up with (our own wording, not copied). */ framework?: string; position: number; band: Band | 'all'; level: 'beginner' | 'improver' | 'builder';
   free: boolean; weeks: number; summary: string; goal: string; outcomes: string[]; outline: Week[]; track: string;
 }
 
@@ -16,7 +17,7 @@ const c = (x: Omit<CurriculumCourse, 'weeks'>): CurriculumCourse => ({ ...x, wee
  * The curriculum. Children follow the kids path in this order; adults choose their own order from the adult path.
  * Each week ends in a practical in a real tool (see connect/environments.ts), and the result syncs to the learner's projects.
  */
-export const CURRICULUM: CurriculumCourse[] = [
+const BASE: CurriculumCourse[] = [
   // ---------------- children and teens, fixed order ----------------
   c({ id: 'web-start', title: 'Web start: your first pages', path: 'kids', position: 1, band: '7-12', level: 'beginner', free: true, track: 'html',
     summary: 'Build and style your first web pages and make them do something. The first course is free.',
@@ -147,6 +148,24 @@ export const CURRICULUM: CurriculumCourse[] = [
     outline: [w('Find the problem', 'Talk to people, choose one problem.', 'inapp'), w('Prototype fast', 'Build the smallest useful version.', 'replit'), w('Test with users', 'Learn from real feedback.', 'github'), w('Plan and launch', 'Pricing, plan and first customers.', 'inapp')] }),
 ];
 
+/**
+ * The finished list: the original courses plus the ones written from the Ghana (NaCCA/GES), Cambridge and Oxford computing syllabi,
+ * with extra weeks added where a topic needs more than a month. Positions come from the order lists in curriculum-extra.ts:
+ * children follow KIDS_ORDER (courses on both paths sit at their place in it), and adult-only courses take the lowest numbers the shared courses do not use.
+ */
+const joined = [...BASE, ...NEW_COURSES.map((x) => c({ ...x, position: 0, free: false }))].map((x) => {
+  const more = EXTENSIONS[x.id];
+  if (!more) return x;
+  const outline = [...x.outline, ...more];
+  return { ...x, outline, weeks: outline.length };
+});
+const shared = new Set(joined.filter((x) => x.path === 'both').map((x) => KIDS_ORDER.indexOf(x.id) + 1));
+const freeSlots: number[] = []; for (let i = 1; freeSlots.length < ADULT_ORDER.length; i++) if (!shared.has(i)) freeSlots.push(i);
+export const CURRICULUM: CurriculumCourse[] = joined.map((x) => ({
+  ...x,
+  position: x.path === 'adult' ? freeSlots[ADULT_ORDER.indexOf(x.id)] ?? 99 : KIDS_ORDER.indexOf(x.id) + 1,
+}));
+
 export const curriculumById = (id: string) => CURRICULUM.find((x) => x.id === id);
 
 const TOOL_NAME: Record<string, string> = {};
@@ -163,17 +182,27 @@ const AUDIENCE: Record<string, string> = {
  * The default targeted prompt for a course. It is what the Course builder receives as "extra instructions"
  * (the integrator adds house rules, audience, tools and output format around it). Admins can edit it and save their own version.
  */
-export function defaultPrompt(course: CurriculumCourse): string {
-  const weeks = course.outline.map((x, i) => `Week ${i + 1} - ${x.title}: ${x.goal} Practical in ${x.tool === 'inapp' ? 'the in-app lab' : x.tool}.`).join('\n');
+function buildPrompt(course: CurriculumCourse, keep: { detail: boolean; projects: boolean; weekGoals: boolean; framework: boolean }): string {
+  const weeks = course.outline.map((x, i) => `Week ${i + 1} - ${x.title}${keep.weekGoals ? `: ${x.goal}` : ''}. Practical in ${x.tool === 'inapp' ? 'the in-app lab' : x.tool}.`).join('\n');
   const text = [
     `COURSE: ${course.code ? `${course.code} ` : ''}${course.title}. For ${course.ages ? `${course.ages}: ` : ''}${AUDIENCE[course.band] ?? AUDIENCE.all}.`,
     `GOAL: ${course.goal}`,
-    ...(course.detail ? [`COVER: ${course.detail}`] : []),
-    ...(course.projects ? [`KEY PROJECTS (each ends in one the learner can show): ${course.projects.join('; ')}.`] : []),
+    ...(keep.framework && course.framework ? [`ALIGNED WITH: ${course.framework}. Use our own examples and wording; do not copy those documents.`] : []),
+    ...(keep.detail && course.detail ? [`COVER: ${course.detail}`] : []),
+    ...(keep.projects && course.projects ? [`KEY PROJECTS (each ends in one the learner can show): ${course.projects.join('; ')}.`] : []),
     ...(course.studio ? [`STUDIO TOOL: ${course.studio}. Hints only: never give the full answer, give up to three escalating hints (concept, structure, then the exact spot).`] : []),
     `BY THE END THE LEARNER CAN: ${course.outcomes.join('; ')}.`,
     `WEEKLY PLAN (keep this order and one part per week):\n${weeks}`,
     `Each week: read, try, then a practical that makes something the learner can show, and a short quiz. Explain what it is, what it does and where it is used in real life in Ghana and Africa. Never repeat a lesson from an earlier week.`,
   ].join('\n');
-  return text.length <= 2000 ? text : text.slice(0, 1997) + '...';
+  return text;
+}
+
+export function defaultPrompt(course: CurriculumCourse): string {
+  // Fit the 2,000 character limit of the builder by dropping the least important parts first, never the weekly plan.
+  for (const keep of [
+    { detail: true, projects: true, weekGoals: true, framework: true }, { detail: false, projects: true, weekGoals: true, framework: true },
+    { detail: false, projects: false, weekGoals: true, framework: true }, { detail: false, projects: false, weekGoals: true, framework: false }, { detail: false, projects: false, weekGoals: false, framework: false },
+  ]) { const t = buildPrompt(course, keep); if (t.length <= 2000) return t; }
+  return buildPrompt(course, { detail: false, projects: false, weekGoals: false, framework: false }).slice(0, 1997) + '...';
 }
