@@ -9,4 +9,6 @@ export const courseSchema = z.object({
   free: z.boolean().default(false),
   weeks: z.number().int().min(1).max(52).default(4),
   active: z.boolean().default(true),
+  kind: z.enum(['path', 'tool']).optional(),
+  toolKey: z.string().regex(/^[a-z0-9-]+$/).max(40).nullable().optional(),
 }).strict();

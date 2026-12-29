@@ -21,6 +21,21 @@ describe('course path', () => {
     for (const l of lessons) await t.db.query(`insert into lesson_progress (id, student_id, lesson_id, furthest_step, completed, client_updated_at) values ($1, $2, $3, 3, true, now())`, [uuid(), studentId, l]);
   };
 
+  it('puts tool courses on a separate shelf that is open in any order, for the right ages, behind a subscription', async () => {
+    await paidCourse('tool-scratch', 1000);
+    await t.db.query(`update courses set kind = 'tool', tool_key = 'scratch' where id = 'tool-scratch'`);
+    await paidCourse('tool-tryhackme', 1001);
+    await t.db.query(`update courses set kind = 'tool', tool_key = 'tryhackme' where id = 'tool-tryhackme'`);
+    const { student } = await studentFixture(t.baseUrl);
+    const v = (await call('GET', '/path', student.accessToken)).body;
+    expect(v.courses.map((c: any) => c.id)).toEqual(['web-start']); // not in the fixed order
+    expect(v.tools.map((c: any) => c.id)).toEqual(['tool-scratch']); // adult-only tool is not shown to a child
+    expect(v.tools[0].lock).toBe('payment_required');
+    const closed = await call('GET', '/content/lessons/tool-scratch-1', student.accessToken);
+    expect(closed.status).toBe(403);
+    expect(closed.body.code).toBe('payment_required');
+  });
+
   it('keeps a child on the fixed order, then asks for a subscription after the free course', async () => {
     await paidCourse('build-more', 2);
     const { parent, student } = await studentFixture(t.baseUrl);

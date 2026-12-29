@@ -4,7 +4,8 @@ import { api } from '../lib/api';
 import { Msg, errText } from './ui-bits';
 
 interface PCourse { id: string; title: string; summary: string; weeks: number; free: boolean; status: 'complete' | 'current' | 'locked'; lock: string | null; progress: { done: number; total: number } }
-interface PathView { mode: 'fixed' | 'chosen'; canChoose: boolean; entitled: boolean; courses: PCourse[] }
+interface TCourse { id: string; toolKey: string; toolName: string; title: string; summary: string; weeks: number; free: boolean; status: 'open' | 'complete'; lock: string | null; lessons: { id: string; title: string; done: boolean }[]; progress: { done: number; total: number } }
+interface PathView { mode: 'fixed' | 'chosen'; canChoose: boolean; entitled: boolean; courses: PCourse[]; tools?: TCourse[] }
 
 const WHY: Record<string, (adult: boolean) => string> = {
   payment_required: (a) => (a ? 'Your free course is done. Choose a plan to keep going.' : 'Your free course is done. Ask a parent to choose a plan so you can keep going.'),
@@ -19,7 +20,7 @@ export function PathPanel({ adult, onChanged }: { adult: boolean; onChanged?: ()
   const [error, setError] = useState('');
   const load = useCallback(async () => { try { setV(await api<PathView>('GET', '/path')); } catch { /* offline: the lesson list still works */ } }, []);
   useEffect(() => { void load(); }, [load]);
-  if (!v || v.courses.length === 0) return null;
+  if (!v || (v.courses.length === 0 && !(v.tools?.length))) return null;
 
   const movable = v.canChoose ? v.courses.filter((c) => c.status !== 'complete') : [];
   async function move(id: string, dir: -1 | 1) {
@@ -31,7 +32,8 @@ export function PathPanel({ adult, onChanged }: { adult: boolean; onChanged?: ()
     [ids[i], ids[j]] = [ids[j], ids[i]];
     try { setV(await api<PathView>('PUT', '/path/plan', { courseIds: ids })); setError(''); onChanged?.(); } catch (e) { setError(errText(e)); }
   }
-  return (
+  return (<>
+    {v.courses.length > 0 && (
     <section className="card" data-testid="path-panel" aria-label="Your learning path">
       <h2 style={{ marginTop: 0 }}>🗺️ Your learning path</h2>
       <p><small>{v.canChoose ? 'You choose the order. You study one course at a time, and the first course is free.' : 'Courses open one after another. The first course is free.'}</small></p>
@@ -53,6 +55,32 @@ export function PathPanel({ adult, onChanged }: { adult: boolean; onChanged?: ()
           </li>
         ))}
       </ol>
+    </section>
+    )}
+    {!!v.tools?.length && <ToolStudio tools={v.tools} adult={adult} />}
+  </>);
+}
+
+/** The Tool studio shelf: in-depth, mostly hands-on courses on one tool each. They open in any order. */
+function ToolStudio({ tools, adult }: { tools: TCourse[]; adult: boolean }) {
+  return (
+    <section className="card" data-testid="tool-studio" aria-label="Tool studio">
+      <h2 style={{ marginTop: 0 }}>🧰 Tool studio</h2>
+      <p><small>Pick a tool and learn all of it by doing. Each course is mostly hands-on practice and ends with a project you can show. Open them in any order.</small></p>
+      <ul style={{ paddingLeft: 0, listStyle: 'none', display: 'grid', gap: 12 }}>
+        {tools.map((c) => {
+          const next = c.lessons.find((l) => !l.done) ?? c.lessons[0];
+          return (
+            <li key={c.id} data-testid={`tool-course-${c.toolKey}`}>
+              <b>{c.status === 'complete' ? '✅ ' : ''}{c.title}</b> <span className="chip">{c.toolName}</span> <small>about {c.weeks} weeks</small>
+              {c.progress.total > 0 && <div className="bar" aria-hidden><span style={{ width: `${Math.round((c.progress.done / c.progress.total) * 100)}%` }} /></div>}
+              <div><small>{c.summary}</small></div>
+              {c.lock ? <div><small>{WHY[c.lock]?.(adult)}</small>{c.lock === 'payment_required' && <> <a className="btn-link small" href="/plan">See plans</a></>}</div>
+                : next && <a className="btn-link small" href={`/learn/lesson/${next.id}`}>{c.progress.done > 0 ? 'Keep going' : 'Start'}</a>}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

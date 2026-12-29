@@ -7,7 +7,7 @@ import { AuditService } from '../audit/audit.service';
 import { ZodPipe } from '../common/zod.pipe';
 import { TOOLS } from '../connect/environments';
 import { DatabaseService } from '../db/database.service';
-import { CURRICULUM, CurriculumCourse, curriculumById, defaultPrompt } from './curriculum';
+import { CURRICULUM, CurriculumCourse, TOOL_CURRICULUM, curriculumById, defaultPrompt } from './curriculum';
 import { CourseBuilderService } from './course-builder.service';
 
 const idParam = z.string().regex(/^[a-z0-9-]{3,40}$/);
@@ -17,6 +17,12 @@ const publicShape = (c: CurriculumCourse) => ({
   id: c.id, title: c.title, path: c.path, position: c.position, band: c.band, level: c.level, free: c.free, weeks: c.weeks, summary: c.summary, outcomes: c.outcomes,
   code: c.code ?? null, trackName: c.trackName ?? null, ages: c.ages ?? null, studio: c.studio ?? null, detail: c.detail ?? null, projects: c.projects ?? [], offline: c.offline ?? null, framework: c.framework ?? null,
   outline: c.outline.map((x, i) => ({ week: i + 1, title: x.title, goal: x.goal, tool: toolName(x.tool) })),
+  kind: c.kind ?? 'path', toolKey: c.toolKey ?? null,
+});
+/** Tool courses also show the hands-on tasks of each week, the feature checklist and the final project. */
+const toolShape = (c: CurriculumCourse) => ({
+  ...publicShape(c), features: c.features ?? [], finalProject: c.finalProject ?? '',
+  outline: c.outline.map((x, i) => ({ week: i + 1, title: x.title, goal: x.goal, tool: toolName(x.tool), tasks: c.toolTasks?.[i]?.tasks ?? [], check: c.toolTasks?.[i]?.check ?? '' })),
 });
 
 @Controller()
@@ -27,7 +33,7 @@ export class CurriculumController {
   @Public() @Get('curriculum')
   async list() {
     const live = new Set((await this.db.query<{ id: string }>('select id from courses where active')).rows.map((r) => r.id));
-    return { courses: CURRICULUM.map((c) => ({ ...publicShape(c), live: live.has(c.id) })) };
+    return { courses: CURRICULUM.map((c) => ({ ...publicShape(c), live: live.has(c.id) })), toolCourses: TOOL_CURRICULUM.map((c) => ({ ...toolShape(c), live: live.has(c.id) })) };
   }
 
   /** For the admin: every course with its targeted builder prompt (the saved edit, or the default), and where the build stands. */
@@ -35,7 +41,7 @@ export class CurriculumController {
   async admin() {
     const saved = new Map((await this.db.query<{ course_id: string; body: string }>('select course_id, body from curriculum_prompts')).rows.map((r) => [r.course_id, r.body]));
     const plans = new Map((await this.db.query<{ course_id: string; id: string }>('select course_id, id from course_plans')).rows.map((r) => [r.course_id, r.id]));
-    return { courses: CURRICULUM.map((c) => ({ ...publicShape(c), prompt: saved.get(c.id) ?? defaultPrompt(c), custom: saved.has(c.id), planId: plans.get(c.id) ?? null })) };
+    return { courses: [...CURRICULUM, ...TOOL_CURRICULUM].map((c) => ({ ...publicShape(c), prompt: saved.get(c.id) ?? defaultPrompt(c), custom: saved.has(c.id), planId: plans.get(c.id) ?? null })) };
   }
 
   @Roles('platform_admin') @Put('studio/curriculum/:id/prompt')

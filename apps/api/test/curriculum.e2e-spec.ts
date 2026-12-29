@@ -1,10 +1,41 @@
 import { CourseBuilderService } from '../src/studio/course-builder.service';
 import { TOOLS, toolsFor } from '../src/connect/environments';
-import { CURRICULUM, defaultPrompt } from '../src/studio/curriculum';
+import { CURRICULUM, TOOL_CURRICULUM, defaultPrompt } from '../src/studio/curriculum';
 import { ADULT_ORDER, KIDS_ORDER } from '../src/studio/curriculum-extra';
 import { PASSWORD, TestApp, createTestApp, http, registerParent, resetDb } from './helpers';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
+
+describe('tool courses', () => {
+  it('has one in-depth, hands-on course for every tool except the in-app lab', () => {
+    const keys = TOOL_CURRICULUM.map((c) => c.toolKey).sort();
+    expect(keys).toEqual(TOOLS.map((t) => t.key).sort());
+    expect(new Set(TOOL_CURRICULUM.map((c) => c.id)).size).toBe(TOOL_CURRICULUM.length);
+    for (const c of TOOL_CURRICULUM) {
+      const tool = TOOLS.find((t) => t.key === c.toolKey)!;
+      expect(c.weeks).toBeGreaterThanOrEqual(4); expect(c.weeks).toBeLessThanOrEqual(6);
+      expect(c.id).toMatch(/^[a-z0-9-]{3,40}$/);
+      expect(defaultPrompt(c).length).toBeLessThanOrEqual(2000);
+      expect(defaultPrompt(c)).toContain('90%');
+      expect(c.band).toBe(tool.bands[0]);
+      expect(c.features!.length).toBeGreaterThanOrEqual(10);
+      expect(c.finalProject!.length).toBeGreaterThan(40);
+      c.toolTasks!.forEach((w, i) => {
+        expect(w.tasks.length).toBeGreaterThanOrEqual(3); // at least 3 hands-on tasks per week plus one short check
+        for (const t of w.tasks) expect(t).toContain(' → '); // each task says what the learner should see
+        expect(w.check.length).toBeLessThan(160);
+        expect(c.outline[i].tool).toBe(c.toolKey);
+      });
+    }
+  });
+  it('keeps security tools on provided targets', () => {
+    for (const k of ['tryhackme', 'hackthebox', 'overthewire', 'picoctf', 'cyberchef']) {
+      const c = TOOL_CURRICULUM.find((x) => x.toolKey === k)!;
+      expect(defaultPrompt(c)).toContain('only the challenges, rooms and machines the site provides');
+    }
+    for (const k of ['tryhackme', 'hackthebox', 'overthewire']) expect(TOOL_CURRICULUM.find((x) => x.toolKey === k)!.band).toBe('adult');
+  });
+});
 
 describe('curriculum data', () => {
   it('has no two courses with the same title or the same studio week plan, and the merged originals are gone', () => {

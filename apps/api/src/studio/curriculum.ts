@@ -1,4 +1,6 @@
-import { Band } from '../connect/environments';
+import { Band, toolByKey } from '../connect/environments';
+import { TOOL_COURSES_A, ToolCourse } from './tool-courses';
+import { TOOL_COURSES_B } from './tool-courses-b';
 import { ADULT_ORDER, EXTENSIONS, KIDS_ORDER, NEW_COURSES } from './curriculum-extra';
 
 /** One week of a course: what is learned and the real tool used for that week's practical. */
@@ -8,6 +10,10 @@ export interface CurriculumCourse {
   /** From the course catalog document: course code, the studio tool, age label, longer explanation, key projects and offline support. */
   code?: string; studio?: string; ages?: string; detail?: string; projects?: string[]; offline?: string; trackName?: string; /** The public curricula this course lines up with (our own wording, not copied). */ framework?: string; position: number; band: Band | 'all'; level: 'beginner' | 'improver' | 'builder';
   free: boolean; weeks: number; summary: string; goal: string; outcomes: string[]; outline: Week[]; track: string;
+  /** Set on tool courses: they live on the Tool studio shelf, open any time, and are about one outside tool. */
+  kind?: 'tool'; toolKey?: string;
+  /** Tool courses only: the hands-on tasks of each week (outline[i] matches toolTasks[i]), the feature checklist and the final project. */
+  toolTasks?: { tasks: string[]; check: string }[]; features?: string[]; finalProject?: string;
 }
 
 const w = (title: string, goal: string, tool: string): Week => ({ title, goal, tool });
@@ -166,7 +172,26 @@ export const CURRICULUM: CurriculumCourse[] = joined.map((x) => ({
   position: x.path === 'adult' ? freeSlots[ADULT_ORDER.indexOf(x.id)] ?? 99 : KIDS_ORDER.indexOf(x.id) + 1,
 }));
 
-export const curriculumById = (id: string) => CURRICULUM.find((x) => x.id === id);
+/** One in-depth course per outside tool, from tool-courses.ts. Positions start at 1000 so they never mix with the ordered path. */
+export const TOOL_SPECS: ToolCourse[] = [...TOOL_COURSES_A, ...TOOL_COURSES_B];
+const TRACK_BY_CATEGORY: Record<string, string> = { code: 'javascript', game: 'javascript', ai: 'python', robotics: 'python', security: 'python', learn: 'python' };
+export const toolCourseId = (key: string) => `tool-${key}`;
+export const TOOL_CURRICULUM: CurriculumCourse[] = TOOL_SPECS.flatMap((t, i) => {
+  const tool = toolByKey(t.key);
+  if (!tool) return [];
+  const kids = tool.bands.includes('7-12');
+  return [{
+    id: toolCourseId(t.key), kind: 'tool' as const, toolKey: t.key, title: t.title, path: kids || tool.bands.includes('13-17') ? 'both' as const : 'adult' as const,
+    position: 1000 + i, band: tool.bands[0], level: t.level, free: false, weeks: t.weeks.length, summary: t.summary, goal: t.goal,
+    ages: tool.bands.includes('7-12') ? 'Ages 7 and up' : tool.bands.includes('13-17') ? 'Ages 13 and up' : 'Adults', trackName: 'Tool studio',
+    track: TRACK_BY_CATEGORY[tool.category] ?? 'python', studio: undefined, offline: undefined,
+    outcomes: [...t.features.slice(0, 3).map((f) => `Use ${f} with confidence`), `Finish a project: ${t.project}`].map((x) => x.slice(0, 240)),
+    outline: t.weeks.map((w) => ({ title: w.title, goal: w.focus, tool: t.key })),
+    toolTasks: t.weeks.map((w) => ({ tasks: w.tasks, check: w.check })), features: t.features, finalProject: t.project,
+  }];
+});
+
+export const curriculumById = (id: string) => CURRICULUM.find((x) => x.id === id) ?? TOOL_CURRICULUM.find((x) => x.id === id);
 
 const TOOL_NAME: Record<string, string> = {};
 export const setToolNames = (m: Record<string, string>) => Object.assign(TOOL_NAME, m);
@@ -198,7 +223,28 @@ function buildPrompt(course: CurriculumCourse, keep: { detail: boolean; projects
   return text;
 }
 
+/** The builder prompt for a tool course: 90% hands-on, click-by-click, only features that are on the checklist. */
+function toolPrompt(course: CurriculumCourse, keep: { tasks: boolean; features: boolean; goals: boolean }): string {
+  const tool = course.toolKey ? toolByKey(course.toolKey)?.name ?? course.toolKey : '';
+  const short = (t: string) => t.split(' → ')[0].replace(/\.$/, '').slice(0, 70);
+  const weeks = course.outline.map((x, i) => `W${i + 1} ${x.title}${keep.goals ? ` (${x.goal})` : ''}${keep.tasks ? `: ${(course.toolTasks?.[i]?.tasks ?? []).map(short).join('; ')}` : ''}`).join('\n');
+  return [
+    `TOOL COURSE on ${tool}. For ${course.ages ?? ''}: ${AUDIENCE[course.band] ?? AUDIENCE.all}.`,
+    `RULES: about 90% hands-on. Every lesson is click-by-click steps in ${tool} that end with "You should see ...". Only one short 5-question check per week. Say what a screen or button is called and what it does. Tell the learner to look for features by name, as menus change. Cover every feature on the checklist, invent none.`,
+    `PLAN, one part a week:\n${weeks}`,
+    ...(keep.features ? [`FEATURE CHECKLIST: ${(course.features ?? []).join(', ')}.`] : []),
+    `FINAL PROJECT: ${course.finalProject ?? ''}`,
+    ...(course.toolKey && ['tryhackme', 'hackthebox', 'overthewire', 'picoctf', 'cyberchef'].includes(course.toolKey) ? ['SAFETY: only the challenges, rooms and machines the site provides. Never other systems.'] : []),
+  ].join('\n');
+}
+
 export function defaultPrompt(course: CurriculumCourse): string {
+  if (course.kind === 'tool') {
+    for (const keep of [{ tasks: true, features: true, goals: false }, { tasks: true, features: false, goals: false }, { tasks: false, features: true, goals: true }, { tasks: false, features: true, goals: false }, { tasks: false, features: false, goals: false }]) {
+      const t = toolPrompt(course, keep); if (t.length <= 2000) return t;
+    }
+    return toolPrompt(course, { tasks: false, features: false, goals: false }).slice(0, 1997) + '...';
+  }
   // Fit the 2,000 character limit of the builder by dropping the least important parts first, never the weekly plan.
   for (const keep of [
     { detail: true, projects: true, weekGoals: true, framework: true }, { detail: false, projects: true, weekGoals: true, framework: true },
