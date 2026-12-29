@@ -72,9 +72,9 @@ export class CourseBuilderService {
       // The course row is created switched off, so nothing shows until the owner approves lessons and turns it on.
       // A course from the curriculum keeps its place in the path and its free flag; others go to the end.
       const cur = curriculumById(d.courseId);
-      await q.query(`insert into courses (id, title, summary, position, audience, free, weeks, active)
-               values ($1,$2,$3,coalesce($6::int,(select coalesce(max(position),0)+1 from courses)),$4,$7,$5,false) on conflict (id) do nothing`,
-        [d.courseId, plan.title || d.title, plan.summary, cur?.path === 'both' ? 'all' : d.band === 'adult' ? 'adult' : d.band === 'all' ? 'all' : 'kids', d.weeks, cur?.position ?? null, cur?.free ?? false]);
+      await q.query(`insert into courses (id, title, summary, position, audience, free, weeks, active, kind, tool_key)
+               values ($1,$2,$3,coalesce($6::int,(select coalesce(max(position),0)+1 from courses)),$4,$7,$5,false,$8,$9) on conflict (id) do nothing`,
+        [d.courseId, plan.title || d.title, plan.summary, cur?.path === 'both' ? 'all' : d.band === 'adult' ? 'adult' : d.band === 'all' ? 'all' : 'kids', d.weeks, cur?.position ?? null, cur?.free ?? false, cur?.kind === 'tool' ? 'tool' : 'path', cur?.toolKey ?? null]);
       return p.rows[0].id as string;
     });
     await this.audit.log({ actorId: adminId, action: 'studio.course_plan', entity: 'course_plan', entityId: id, ip, meta: { courseId: d.courseId } });

@@ -51,3 +51,14 @@ Game maker into 1.1 Visual logic (MakeCode stretch task); AI explorers into 3.1 
 ## Video maker
 
 The Video script writer (admin) now makes a video as well as a script. The script is split into scenes (`lib/script-scenes.ts`) and drawn on a canvas with animation and captions (`app/video-studio.tsx`). "Play with voice" uses the browser's voice. "Make video file" records a `.webm` file; if the Coqui voice server is switched on (`COQUI_URL` on the AI service) the file has the narrator's voice, otherwise it has captions and no sound. Needs a recent Chrome, Edge or Firefox to record.
+
+## Tool courses (Tool studio)
+
+One in-depth course per outside tool (25 tools), written in `apps/api/src/studio/tool-courses.ts` and `tool-courses-b.ts`.
+Each runs 4 to 5 weeks. Every week has 3 to 5 click-by-click hands-on tasks (each ends with "→ what you should see") and one short quick check, so about 90% of the time is practice. A feature checklist makes sure the whole tool is used, and each course ends with a project.
+
+- They show in the admin builder list like any course (ids start with `tool-`), with a prompt that enforces the 90% rule and the safety line for security tools. Run the builder, review the drafts, publish, then switch the course on.
+- Learners see them on the **Tool studio** shelf (`GET /path` returns `tools`). They open in any order, only for the ages the tool allows, and need a subscription unless the course is marked free.
+- The public page `/curriculum` has a "Tool studio" tab with every task, check, feature and project.
+- Websites change their menus. The tasks name features rather than exact button positions, and the AI lessons are told to say "look for ... by name". A person must review the lessons before switching a course on.
+- Security courses only use the challenges, rooms and machines each site provides.
