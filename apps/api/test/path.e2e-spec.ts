@@ -1,5 +1,5 @@
 import { ContentService } from '../src/content/content.service';
-import { PASSWORD, TestApp, createTestApp, http, resetDb, studentFixture, uuid, nowIso } from './helpers';
+import { PASSWORD, TestApp, createTestApp, http, resetDb, studentFixture, uuid, nowIso , contactFor } from './helpers';
 
 describe('course path', () => {
   let t: TestApp;
@@ -77,7 +77,7 @@ describe('course path', () => {
   it('lets an adult choose the order but only study one course at a time', async () => {
     await paidCourse('course-b', 2);
     await paidCourse('course-c', 3);
-    const reg = (await http(t.baseUrl, 'POST', '/auth/register', { body: { email: 'adult@example.com', password: PASSWORD, displayName: 'Kojo Mensah', role: 'adult_learner', confirmAdult: true } })).body;
+    const reg = (await http(t.baseUrl, 'POST', '/auth/register', { body: { email: 'adult@example.com', ...contactFor('adult@example.com'), password: PASSWORD, displayName: 'Kojo Mensah', role: 'adult_learner', confirmAdult: true } })).body;
     const tok = reg.accessToken;
     expect((await call('GET', '/path', tok)).body.canChoose).toBe(true);
 

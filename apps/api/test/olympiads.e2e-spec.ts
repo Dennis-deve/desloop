@@ -1,5 +1,5 @@
 import { ModulesService } from '../src/modules/modules.service';
-import { PASSWORD, TestApp, createTestApp, http, registerParent, resetDb, studentFixture } from './helpers';
+import { PASSWORD, TestApp, createTestApp, http, registerParent, resetDb, studentFixture , contactFor } from './helpers';
 
 describe('olympiads', () => {
   let t: TestApp; let admin: string;
@@ -57,7 +57,7 @@ describe('olympiads', () => {
     const id = (await make({ division: 'adult' })).body.id;
     const adults: string[] = [];
     for (let i = 0; i < 8; i++) {
-      const a = (await call('POST', '/auth/register', undefined, { email: `ad${i}@example.com`, password: PASSWORD, displayName: `Adult ${i}`, role: 'adult_learner', confirmAdult: true })).body;
+      const a = (await call('POST', '/auth/register', undefined, { email: `ad${i}@example.com`, ...contactFor(`ad${i}@example.com`), password: PASSWORD, displayName: `Adult ${i}`, role: 'adult_learner', confirmAdult: true })).body;
       adults.push(a.accessToken);
     }
     let last: any;

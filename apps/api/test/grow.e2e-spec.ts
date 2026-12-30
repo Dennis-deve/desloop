@@ -1,5 +1,5 @@
 import { ModulesService } from '../src/modules/modules.service';
-import { PASSWORD, TestApp, createChild, createTestApp, http, loginStudent, registerParent, resetDb, studentFixture } from './helpers';
+import { PASSWORD, TestApp, createChild, createTestApp, http, loginStudent, registerParent, resetDb, studentFixture , contactFor } from './helpers';
 
 describe('Social, Marketplace and Ventures', () => {
   let t: TestApp;
@@ -19,7 +19,7 @@ describe('Social, Marketplace and Ventures', () => {
   });
 
   async function adultLearner(email: string) {
-    const r = await http(t.baseUrl, 'POST', '/auth/register', { body: { email, password: PASSWORD, displayName: 'Kofi Mensah', role: 'adult_learner', confirmAdult: true } });
+    const r = await http(t.baseUrl, 'POST', '/auth/register', { body: { email, ...contactFor(email), password: PASSWORD, displayName: 'Kofi Mensah', role: 'adult_learner', confirmAdult: true } });
     expect(r.status).toBe(201);
     return r.body.accessToken as string;
   }

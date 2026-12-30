@@ -8,7 +8,7 @@ export type Lang = (typeof LANGS)[number]['code'];
 
 const en = {
   'nav.settings': 'Settings', 'nav.alerts': 'Alerts', 'nav.certs': 'Certificates', 'nav.staff': 'Staff',
-  'signin.title': 'Sign in', 'signin.id': 'Username or email', 'signin.pw': 'Password', 'signin.go': 'Sign in', 'signin.busy': 'Signing in…',
+  'signin.title': 'Sign in', 'signin.id': 'Username, email or phone', 'signin.pw': 'Password', 'signin.go': 'Sign in', 'signin.busy': 'Signing in…',
   'signin.or': 'or continue with', 'signin.adult': 'I am 18 or older (needed to create an account this way)',
   'landing.start': 'Start building', 'landing.how': 'See how it works',
   'lang.label': 'Language',

@@ -15,10 +15,51 @@ export function SettingsPanel() {
   return (
     <div data-testid="settings">
       <Reminders role={role} />
+      {isAdult && role !== 'platform_admin' && <Contact />}
       {isAdult ? <Mfa /> : <p className="card">Two-step sign-in and payouts are for adult accounts.</p>}
       {isAdult && role !== 'platform_admin' && <Payee />}
       <MyData parent={role === 'parent'} />
     </div>
+  );
+}
+
+interface ContactInfo { username: string | null; email: string | null; phone: string | null; phoneVerified: boolean; signinEmail: boolean; signinSms: boolean; marketingEmail: boolean; channels: { email: boolean; sms: boolean } }
+
+/** Username, phone and email: how you sign in and where we send messages. */
+function Contact() {
+  const [c, setC] = useState<ContactInfo | null>(null);
+  const [username, setUsername] = useState(''); const [phone, setPhone] = useState(''); const [code, setCode] = useState('');
+  const [error, setError] = useState(''); const [ok, setOk] = useState('');
+  const load = useCallback(async () => { try { const r = await api<ContactInfo>('GET', '/account/contact'); setC(r); setUsername(r.username ?? ''); setPhone(r.phone ?? ''); } catch (e) { setError(errText(e)); } }, []);
+  useEffect(() => { void load(); }, [load]);
+  async function save(body: Record<string, unknown>, done: string) { setError(''); setOk(''); try { setC(await api<ContactInfo>('PUT', '/account/contact', body)); setOk(done); } catch (e) { setError(errText(e)); } }
+  async function verify() { setError(''); setOk(''); try { setC(await api<ContactInfo>('POST', '/account/contact/phone/verify', { code: code.trim() })); setCode(''); setOk('Phone confirmed. You can now sign in with it.'); } catch (e) { setError(errText(e)); } }
+  async function resend() { setError(''); setOk(''); try { await api('POST', '/account/contact/phone/send'); setOk('We sent you a new code.'); } catch (e) { setError(errText(e)); } }
+  if (!c) return null;
+  return (
+    <section className="card" data-testid="contact">
+      <h2>📇 Contact and alerts</h2>
+      <p style={{ marginTop: 0 }}><small>You can sign in with your username, email or confirmed phone. We send sign-in alerts and important messages to your email and phone.</small></p>
+      <div className="stack">
+        <label>Username<input value={username} onChange={(e) => setUsername(e.target.value)} maxLength={30} data-testid="contact-username" /></label>
+        <button className="ghost" disabled={!username.trim() || username.trim().toLowerCase() === c.username} onClick={() => save({ username: username.trim() }, 'Username saved.')}>Save username</button>
+        <label>Phone number<input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="024 123 4567" data-testid="contact-phone" /></label>
+        <p style={{ margin: 0 }}>{c.phone ? (c.phoneVerified ? '✅ Confirmed' : '⚠️ Not confirmed yet') : 'No phone added'}</p>
+        <button className="ghost" disabled={phone.trim() === (c.phone ?? '')} onClick={() => save({ phone: phone.trim() }, 'Phone saved. We texted you a code.')}>Save phone</button>
+        {c.phone && !c.phoneVerified && (
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+            <label>Code from the text<input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={6} style={{ width: 130 }} data-testid="contact-code" /></label>
+            <button onClick={verify} disabled={code.trim().length !== 6}>Confirm</button>
+            <button className="ghost" onClick={resend}>Send a new code</button>
+          </div>
+        )}
+        <p style={{ margin: 0 }}><small>Email: {c.email ?? 'none'}</small></p>
+        <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={c.signinEmail} onChange={(e) => save({ signinEmail: e.target.checked }, 'Saved.')} /> Email me when someone signs in</label>
+        <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={c.signinSms} onChange={(e) => save({ signinSms: e.target.checked }, 'Saved.')} /> Text me when someone signs in (needs a confirmed phone)</label>
+        <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={c.marketingEmail} onChange={(e) => save({ marketingEmail: e.target.checked }, c.marketingEmail ? 'You will not get news emails.' : 'Thank you. You will get our news emails.')} data-testid="contact-marketing" /> Send me news and tips by email. I can stop at any time.</label>
+      </div>
+      <Msg error={error} ok={ok} />
+    </section>
   );
 }
 

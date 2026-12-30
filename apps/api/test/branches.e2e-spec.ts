@@ -1,6 +1,6 @@
 import { ModulesService } from '../src/modules/modules.service';
 import { screenAgent } from '../src/grow/agents';
-import { PASSWORD, TestApp, createTestApp, http, loginStudent, registerParent, resetDb } from './helpers';
+import { PASSWORD, TestApp, createTestApp, http, loginStudent, registerParent, resetDb , contactFor } from './helpers';
 
 describe('clubs, AI agents for sale, investor introductions and talent', () => {
   let t: TestApp;
@@ -19,7 +19,7 @@ describe('clubs, AI agents for sale, investor introductions and talent', () => {
   });
 
   async function adult(email: string, name = 'Kofi Mensah') {
-    const r = await http(t.baseUrl, 'POST', '/auth/register', { body: { email, password: PASSWORD, displayName: name, role: 'adult_learner', confirmAdult: true } });
+    const r = await http(t.baseUrl, 'POST', '/auth/register', { body: { email, ...contactFor(email), password: PASSWORD, displayName: name, role: 'adult_learner', confirmAdult: true } });
     return r.body.accessToken as string;
   }
   async function teen(username: string, consent = true) {

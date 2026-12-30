@@ -10,7 +10,7 @@ await page.goto('http://localhost:3000/');
 
 // Landing and its own pages
 await page.waitForSelector('text=Everything in one place');
-check(await page.locator('.sitelinks a').count() === 5, 'the front page links to its own pages');
+check(await page.locator('.sitelinks a').count() === 6, 'the front page links to its own pages');
 await page.goto('http://localhost:3000/how-it-works'); await page.waitForSelector('text=The desloop loop');
 check(await page.locator('.steps li').count() === 5, 'the desloop loop shows five steps');
 await page.goto('http://localhost:3000/who-its-for'); await page.waitForSelector('.band');
@@ -27,7 +27,7 @@ await page.click('[data-testid=cta-start]');
 await page.waitForURL('**/signup');
 await page.selectOption('[data-testid=role-select]', 'adult_learner');
 await page.fill('input[autocomplete=name], label:has-text("Your name") input', 'Kojo');
-await page.fill('input[type=email]', email);
+await page.fill('[data-testid=reg-username]', 'u' + Date.now().toString(36)); await page.fill('[data-testid=reg-phone]', '02' + String(Date.now()).slice(-8)); await page.fill('input[type=email]', email);
 await page.fill('input[autocomplete=new-password]', 'correct-horse-battery');
 check(await page.locator('button:has-text("Create account")').isDisabled(), 'sign-up is blocked until 18+ is confirmed');
 await page.check('[data-testid=confirm-adult]');

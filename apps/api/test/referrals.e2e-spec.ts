@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { createServer, Server } from 'node:http';
 import { AddressInfo } from 'node:net';
 import { ModulesService } from '../src/modules/modules.service';
-import { PASSWORD, TestApp, createTestApp, http, registerParent, resetDb, studentFixture } from './helpers';
+import { PASSWORD, TestApp, createTestApp, http, registerParent, resetDb, studentFixture , contactFor } from './helpers';
 
 const SECRET = 'sk_test_fake_secret';
 
@@ -57,7 +57,7 @@ describe('referrals, adult billing and split payments', () => {
   });
 
   const signup = async (email: string, role = 'parent', ref?: string) => {
-    const r = await http(t.baseUrl, 'POST', '/auth/register', { body: { email, password: PASSWORD, displayName: 'Kofi Mensah', role, ...(role === 'adult_learner' ? { confirmAdult: true } : {}), ...(ref ? { referralCode: ref } : {}) } });
+    const r = await http(t.baseUrl, 'POST', '/auth/register', { body: { email, ...contactFor(email), password: PASSWORD, displayName: 'Kofi Mensah', role, ...(role === 'adult_learner' ? { confirmAdult: true } : {}), ...(ref ? { referralCode: ref } : {}) } });
     expect(r.status).toBe(201);
     return r.body.accessToken as string;
   };

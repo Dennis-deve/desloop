@@ -8,7 +8,7 @@ const page = await (await browser.newContext()).newPage();
 await page.goto('http://localhost:3000/signup');
 await page.selectOption('[data-testid=role-select]', 'adult_learner');
 await page.fill('label:has-text("Your name") input', 'Esi Owusu');
-await page.fill('input[type=email]', email);
+await page.fill('[data-testid=reg-username]', 'u' + Date.now().toString(36)); await page.fill('[data-testid=reg-phone]', '02' + String(Date.now()).slice(-8)); await page.fill('input[type=email]', email);
 await page.fill('input[autocomplete=new-password]', 'correct-horse-battery');
 await page.check('[data-testid=confirm-adult]');
 await page.click('button:has-text("Create account")');

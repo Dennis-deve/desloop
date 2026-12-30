@@ -68,9 +68,15 @@ export async function http<T = any>(
 
 export const PASSWORD = 'correct-horse-battery';
 
+/** A username and phone that are the same for the same email, and different for different emails. */
+export function contactFor(email: string) {
+  let h = 7; for (const ch of email) h = (h * 31 + ch.charCodeAt(0)) % 9_000_000;
+  return { username: `u${email.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14)}x${h}`, phone: `+23320${String(1_000_000 + h).slice(0, 7)}` };
+}
+
 export async function registerParent(baseUrl: string, email = 'parent@example.com') {
   const res = await http(baseUrl, 'POST', '/auth/register', {
-    body: { email, password: PASSWORD, displayName: 'Test Parent', role: 'parent' },
+    body: { email, ...contactFor(email), password: PASSWORD, displayName: 'Test Parent', role: 'parent' },
   });
   if (res.status !== 201) throw new Error(`register failed: ${res.status} ${JSON.stringify(res.body)}`);
   return res.body as { accessToken: string; refreshToken: string; user: { id: string } };

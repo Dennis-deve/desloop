@@ -1,6 +1,6 @@
 import { ContentService } from '../src/content/content.service';
 import { ExamsService } from '../src/exams/exams.service';
-import { PASSWORD, TestApp, createTestApp, http, registerParent, resetDb } from './helpers';
+import { PASSWORD, TestApp, createTestApp, http, registerParent, resetDb , contactFor } from './helpers';
 
 describe('certification exams', () => {
   let t: TestApp; let admin: string; let svc: ExamsService; let content: ContentService;
@@ -15,7 +15,7 @@ describe('certification exams', () => {
   });
 
   async function learner() {
-    const r = await call('POST', '/auth/register', undefined, { email: 'ama@example.com', password: PASSWORD, displayName: 'Ama Adult', role: 'adult_learner', confirmAdult: true });
+    const r = await call('POST', '/auth/register', undefined, { email: 'ama@example.com', ...contactFor('ama@example.com'), password: PASSWORD, displayName: 'Ama Adult', role: 'adult_learner', confirmAdult: true });
     const id = r.body.user.id as string;
     const cat = await content.catalog();
     for (const l of cat.lessons.filter((x) => x.course === 'web-start')) await t.db.query(`insert into lesson_progress (id, student_id, lesson_id, completed, client_updated_at) values (gen_random_uuid(), $1, $2, true, now())`, [id, l.id]);

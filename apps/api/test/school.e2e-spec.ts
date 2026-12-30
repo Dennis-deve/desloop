@@ -1,4 +1,4 @@
-import { PASSWORD, TestApp, createChild, createTestApp, http, loginStudent, nowIso, registerParent, resetDb, uuid } from './helpers';
+import { PASSWORD, TestApp, createChild, createTestApp, http, loginStudent, nowIso, registerParent, resetDb, uuid , contactFor } from './helpers';
 
 describe('schools, classes and consent', () => {
   let t: TestApp;
@@ -7,7 +7,7 @@ describe('schools, classes and consent', () => {
   beforeEach(async () => { await resetDb(t.db); await t.db.query('truncate schools restart identity cascade'); });
 
   const register = async (email: string, role: 'teacher' | 'school_admin', name: string = role) => {
-    const r = await http(t.baseUrl, 'POST', '/auth/register', { body: { email, password: PASSWORD, displayName: name, role } });
+    const r = await http(t.baseUrl, 'POST', '/auth/register', { body: { email, ...contactFor(email), password: PASSWORD, displayName: name, role } });
     expect(r.status).toBe(201);
     return r.body.accessToken as string;
   };

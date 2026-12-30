@@ -4,7 +4,7 @@ import { OutboxService } from '../src/connect/outbox.service';
 import { RunnerService } from '../src/connect/runner.service';
 import { GithubService } from '../src/connect/github.service';
 import { SsoService } from '../src/auth/sso.service';
-import { PASSWORD, TestApp, createTestApp, http, registerParent, resetDb, studentFixture } from './helpers';
+import { PASSWORD, TestApp, createTestApp, http, registerParent, resetDb, studentFixture , contactFor } from './helpers';
 
 process.env.JUDGE0_URL = 'http://judge.test';
 process.env.RESEND_API_KEY = 'rk_test_key';
@@ -20,7 +20,7 @@ const jsonRes = (body: unknown, status = 200) => new Response(JSON.stringify(bod
 describe('connections', () => {
   let t: TestApp;
   const call = (m: 'GET' | 'POST' | 'PUT', path: string, token?: string, body?: unknown) => http(t.baseUrl, m, path, { token, body });
-  const reg = async (email: string) => (await call('POST', '/auth/register', undefined, { email, password: PASSWORD, displayName: 'Ama Adult', role: 'adult_learner', confirmAdult: true })).body;
+  const reg = async (email: string) => (await call('POST', '/auth/register', undefined, { email, ...contactFor(email), password: PASSWORD, displayName: 'Ama Adult', role: 'adult_learner', confirmAdult: true })).body;
   const enable = async (admin: string, key: string) => { await call('PUT', `/studio/modules/${key}`, admin, { enabled: true }); await t.app.get(ModulesService).reload(); };
   let admin: string;
 
@@ -93,7 +93,7 @@ describe('connections', () => {
   describe('email and text messages', () => {
     it('go only to adults who asked, once a day, and never to a child', async () => {
       const outbox = t.app.get(OutboxService);
-      const a = await reg('ama3@example.com');
+      const a = await reg('ama3@example.com'); await t.db.query('delete from outbox');
       expect(await outbox.enqueue(a.user.id, 'sms', 'Hi', 'Keep your streak')).toBe(false); // no phone, texts off
       await call('PUT', '/notify/prefs', a.accessToken, { nudges: true, push: true, dailyCap: 3, quietStart: 20, quietEnd: 7, tzOffsetMin: 0, email: true, sms: true, phone: '+233201234567', leaderboard: false });
       expect(await outbox.enqueue(a.user.id, 'email', 'Hello', 'Body', 'email:day1')).toBe(true);
@@ -126,7 +126,7 @@ describe('connections', () => {
     });
     it('retries a failure and gives up after four tries', async () => {
       const outbox = t.app.get(OutboxService);
-      const a = await reg('ama4@example.com');
+      const a = await reg('ama4@example.com'); await t.db.query('delete from outbox');
       await outbox.enqueue(a.user.id, 'email', 'Hello', 'Body');
       outbox.fetcher = (async () => jsonRes({}, 500)) as any;
       for (let i = 0; i < 3; i++) expect((await outbox.drain()).failed).toBe(0);

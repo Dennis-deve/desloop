@@ -188,3 +188,46 @@ export function PlatformHealth() {
     </Section>
   );
 }
+
+interface Aud { key: string; label: string; count: number }
+interface Camp { id: string; subject: string; audience: string; status: string; recipients: number; sentAt: string | null }
+
+/** Email campaigns: write it, look at the preview, send yourself a test, then send it to the waitlist or to people who opted in. Every email has a one-click unsubscribe. */
+export function Campaigns() {
+  const [auds, setAuds] = useState<Aud[]>([]); const [list, setList] = useState<Camp[]>([]);
+  const [f, setF] = useState({ subject: '', body: 'Hello {{name}},\n\n', audience: 'waitlist' });
+  const [id, setId] = useState<string | null>(null); const [preview, setPreview] = useState<{ recipients: number; text: string; tooMany: boolean } | null>(null);
+  const [error, setError] = useState(''); const [ok, setOk] = useState(''); const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => { try { setAuds(await api('GET', '/admin/campaigns/audiences')); setList(await api('GET', '/admin/campaigns')); } catch (e) { setError((e as Error).message); } }, []);
+  useEffect(() => { void load(); }, [load]);
+  const run = async (fn: () => Promise<void>) => { setBusy(true); setError(''); setOk(''); try { await fn(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } };
+  const save = async () => { if (id) { await api('PUT', `/admin/campaigns/${id}`, f); return id; } const r = await api<{ id: string }>('POST', '/admin/campaigns', f); setId(r.id); return r.id; };
+  const doPreview = () => run(async () => { const cid = await save(); setPreview(await api('POST', `/admin/campaigns/${cid}/preview`)); });
+  const doTest = () => run(async () => { const cid = await save(); const r = await api<{ sentTo: string }>('POST', `/admin/campaigns/${cid}/test`); setOk(`Test sent to ${r.sentTo}.`); });
+  const doSend = () => run(async () => {
+    const cid = await save(); const p = await api<{ recipients: number }>('POST', `/admin/campaigns/${cid}/preview`);
+    if (!window.confirm(`Send this email to ${p.recipients} people? This cannot be undone.`)) return;
+    const r = await api<{ queued: number }>('POST', `/admin/campaigns/${cid}/send`); setOk(`Queued for ${r.queued} people. They go out over the next minutes.`); setId(null); setPreview(null); setF({ subject: '', body: 'Hello {{name}},\n\n', audience: f.audience }); await load();
+  });
+  return (
+    <Section title="✉️ Email campaigns">
+      <p style={{ marginTop: 0 }}>Write once, send to the waitlist or to people who opted in to news. Use {'{{name}}'} for their first name. Every email carries a one-click unsubscribe, and children never get one.</p>
+      <div className="stack">
+        <label>To<select value={f.audience} onChange={(e) => { setF({ ...f, audience: e.target.value }); setPreview(null); }} data-testid="camp-audience">{auds.map((a) => <option key={a.key} value={a.key}>{a.label} ({a.count})</option>)}</select></label>
+        <label>Subject<input value={f.subject} maxLength={150} onChange={(e) => setF({ ...f, subject: e.target.value })} data-testid="camp-subject" /></label>
+        <label>Message<textarea rows={8} value={f.body} maxLength={8000} onChange={(e) => setF({ ...f, body: e.target.value })} data-testid="camp-body" /></label>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button className="ghost" disabled={busy || f.subject.trim().length < 3 || f.body.trim().length < 10} onClick={doPreview}>Preview</button>
+          <button className="ghost" disabled={busy || f.subject.trim().length < 3 || f.body.trim().length < 10} onClick={doTest}>Send me a test</button>
+          <button disabled={busy || f.subject.trim().length < 3 || f.body.trim().length < 10} onClick={doSend} data-testid="camp-send">Send to everyone in this list</button>
+        </div>
+      </div>
+      <Notice error={error} ok={ok} />
+      {preview && <div className="panel-soft" data-testid="camp-preview"><p><strong>{preview.recipients} people</strong> will get this{preview.tooMany ? '. That is too many for one send, pick a smaller list.' : '.'}</p><pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{preview.text}</pre></div>}
+      <h3>Sent and drafts</h3>
+      <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
+        {list.map((c) => <li key={c.id} className="panel-soft"><strong>{c.subject}</strong> <span className="chip">{c.status}</span><br /><small>{auds.find((a) => a.key === c.audience)?.label ?? c.audience}{c.status === 'sent' ? ` · ${c.recipients} people · ${when(c.sentAt)}` : ''}</small></li>)}
+      </ul>
+    </Section>
+  );
+}
