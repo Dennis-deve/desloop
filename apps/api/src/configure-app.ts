@@ -4,6 +4,7 @@ import { json, raw } from 'express';
 import helmet from 'helmet';
 import { LOAD_MONITOR } from './common/availability';
 import { loadShedMiddleware, LoadMonitor } from './common/load-shed';
+import { botGuard } from './common/bot-guard';
 import { loadConfig } from './config';
 
 /** Shared by main.ts and the tests so both run the same middleware. */
@@ -15,6 +16,8 @@ export function configureApp(app: INestApplication): void {
 
   // First, so a struggling instance refuses cheap and early, before parsing bodies or touching the database.
   app.use(loadShedMiddleware(app.get<LoadMonitor>(LOAD_MONITOR)));
+  // Bots and AI agents may not use sign-up, sign-in or the waitlist (see common/bot-guard.ts). Tests switch it off; BOT_GUARD=off does the same for local browser runs.
+  app.use(botGuard({ disabled: process.env.BOT_GUARD === 'off' || process.env.NODE_ENV === 'test' }));
   // An API serves data, never pages: no scripts, no framing, no sniffing, no referrer, and responses are not stored by caches.
   app.use(helmet({
     contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] } },

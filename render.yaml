@@ -43,6 +43,9 @@ services:
         sync: false
       - key: ARKESEL_SENDER
         sync: false
+      # Bot protection (docs/SECURITY-BOTS.md): Cloudflare Turnstile secret key. Optional; scripts and AI agents are refused without it.
+      - key: TURNSTILE_SECRET
+        sync: false
       # The AI service below. Use the same AI_SERVICE_KEY value in both places.
       - key: CODE_SERVER_URL
         sync: false

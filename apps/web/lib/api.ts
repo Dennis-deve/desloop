@@ -1,4 +1,4 @@
-import { API_URL, getAccessToken } from './session';
+import { API_URL, botHeaders, getAccessToken } from './session';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public problems?: string[]) { super(message); }
@@ -14,7 +14,7 @@ export async function api<T = any>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', pa
     try {
       res = await fetch(API_URL + path, {
         method,
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, ...botHeaders() },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {

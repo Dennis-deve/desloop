@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import { BotCheck, resetBotCheck } from './bot-check';
 
 type Mode = 'users' | 'team' | 'invest';
 const ROLES = ['Business development and partnerships', 'Schools and community sales', 'Marketing and promotion', 'Operations and support', 'Curriculum and content lead', 'Something else'];
@@ -26,7 +27,7 @@ export function JoinForm({ mode }: { mode: Mode }) {
     try {
       await api('POST', '/waitlist', { kind, name: f.name, email: f.email, phone: f.phone, country: f.country, city: f.city, organisation: f.organisation, message: f.message, source: src?.slice(0, 80), consent: true, details, website: f.website });
       setDone(true);
-    } catch (err) { setError((err as Error).message || 'Something went wrong. Please try again.'); } finally { setBusy(false); }
+    } catch (err) { setError((err as Error).message || 'Something went wrong. Please try again.'); } finally { setBusy(false); resetBotCheck(); }
   }
 
   if (done) return (
@@ -71,6 +72,7 @@ export function JoinForm({ mode }: { mode: Mode }) {
       <label aria-hidden="true" style={{ position: 'absolute', left: '-9999px', height: 0, overflow: 'hidden' }}>Leave this empty<input tabIndex={-1} autoComplete="off" value={f.website ?? ''} onChange={set('website')} /></label>
       <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontWeight: 500 }}><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ width: 22, height: 22, marginTop: 2 }} data-testid="join-consent" /><span>I agree that desloop Academy may keep these details and contact me about this. I can ask for them to be deleted at any time. <a href="/privacy">Privacy</a></span></label>
       {error && <p role="alert" className="msg error" data-testid="join-error">{error}</p>}
+      <BotCheck />
       <button type="submit" disabled={busy} data-testid="join-submit">{busy ? 'Sending…' : mode === 'users' ? 'Put me on the list' : mode === 'team' ? 'Send my application' : 'Send my message'}</button>
     </form>
   );
