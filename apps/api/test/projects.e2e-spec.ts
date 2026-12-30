@@ -3,7 +3,7 @@ import { ProjectsService } from '../src/projects/projects.service';
 import { parseProjectUrl } from '../src/projects/project-url';
 import { lessonSchema } from '../src/content/content.types';
 import { TOOLS } from '../src/connect/environments';
-import { PASSWORD, TestApp, createTestApp, http, registerParent, resetDb, studentFixture } from './helpers';
+import { PASSWORD, TestApp, createTestApp, http, registerParent, resetDb, studentFixture , contactFor } from './helpers';
 
 const jsonRes = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -112,7 +112,7 @@ describe('projects', () => {
   });
 
   it('adults connect GitHub, a private repo is refused, and they can share a showcase page', async () => {
-    const a = (await call('POST', '/auth/register', undefined, { email: 'ama@example.com', password: PASSWORD, displayName: 'Ama Mensah', role: 'adult_learner', confirmAdult: true })).body;
+    const a = (await call('POST', '/auth/register', undefined, { email: 'ama@example.com', ...contactFor('ama@example.com'), password: PASSWORD, displayName: 'Ama Mensah', role: 'adult_learner', confirmAdult: true })).body;
     const tok = a.accessToken;
     expect((await call('POST', '/projects', tok, { tool: 'github', title: 'Secret', url: 'https://github.com/ama/secret' })).status).toBe(400);
     const ok = await call('POST', '/projects', tok, { tool: 'github', title: 'My site', url: 'https://github.com/ama/site' });

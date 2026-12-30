@@ -7,7 +7,7 @@ import { Header, Notice, Section } from './shell';
 import { RealLifeFacts } from './explain';
 import { ReviewPanel } from './review-panel';
 import { WaitlistAdmin } from './waitlist-admin';
-import { Announcements, AuditViewer, PlatformHealth, UserDirectory } from './admin-tools';
+import { Announcements, AuditViewer, Campaigns, PlatformHealth, UserDirectory } from './admin-tools';
 import { CourseBuilder } from './course-builder';
 import { BillingAndExports, ChiefOfStaff, ExamAdmin, DataCleanup, VideoScript } from './founder-tools';
 import { clearModuleCache } from '../lib/modules';
@@ -85,6 +85,7 @@ export function StudioHome({ onSignOut }: { onSignOut: () => void }) {
       <UserDirectory />
       <Announcements />
       <WaitlistAdmin />
+      <Campaigns />
       <ChiefOfStaff />
       <VideoScript />
       <BillingAndExports />

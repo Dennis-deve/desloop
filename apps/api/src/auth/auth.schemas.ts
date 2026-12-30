@@ -1,7 +1,11 @@
 import { z } from 'zod';
+import { RESERVED_USERNAMES, USERNAME, normalizePhone } from '../common/phone';
 
 export const registerSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
+  // The main credentials: a username and a phone contact. The phone is where we send messages, and it can sign you in once confirmed.
+  username: z.string().trim().toLowerCase().regex(USERNAME, 'Use 3 to 30 letters, numbers, dots, dashes or underscores, with at least one letter').refine((u) => !RESERVED_USERNAMES.has(u), 'That username is not available'),
+  phone: z.string().trim().max(30).transform((v, ctx) => { const n = normalizePhone(v); if (!n) ctx.addIssue({ code: 'custom', message: 'Enter a phone number with its country code, like +233 20 123 4567, or start with 0 for Ghana' }); return n ?? ''; }),
   password: z.string().min(10, 'Password must be at least 10 characters').max(128),
   displayName: z.string().trim().min(1).max(80),
   // Students are never self-registered: a parent or school creates their accounts.

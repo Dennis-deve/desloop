@@ -4,7 +4,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const API = 'http://localhost:3001', WEB = 'http://localhost:3000';
 const stamp = Date.now(); const adminEmail = `adm${stamp}@example.com`, famEmail = `fam${stamp}@example.com`;
-const reg = (email, name) => fetch(`${API}/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'Sup3r-secret-pass!', displayName: name, role: 'parent' }) });
+const reg = (email, name) => fetch(`${API}/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'Sup3r-secret-pass!', displayName: name, username: 'u' + Math.random().toString(36).slice(2, 10), phone: '02' + String(Math.random()).slice(2, 10), role: 'parent' }) });
 await reg(adminEmail, 'Ada Admin'); await reg(famEmail, `Fatima ${stamp}`);
 execSync(`psql -h 127.0.0.1 -p 5433 -U postgres desloop_e2e -c "update users set role='platform_admin' where email='${adminEmail}'"`, { stdio: 'ignore' });
 const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1200, height: 900 } })).newPage();

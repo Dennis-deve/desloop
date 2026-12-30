@@ -1,5 +1,5 @@
 import { AssistantsService } from '../src/assistants/assistants.service';
-import { PASSWORD, TestApp, createChild, createTestApp, http, loginStudent, nowIso, registerParent, resetDb, uuid } from './helpers';
+import { PASSWORD, TestApp, createChild, createTestApp, http, loginStudent, nowIso, registerParent, resetDb, uuid , contactFor } from './helpers';
 
 describe('classroom: homework, messages, insights, reports', () => {
   let t: TestApp; let ai: AssistantsService; let sent: any[];
@@ -7,7 +7,7 @@ describe('classroom: homework, messages, insights, reports', () => {
   beforeAll(async () => { t = await createTestApp(); ai = t.app.get(AssistantsService); });
   afterAll(async () => { await t.close(); });
   beforeEach(async () => { await resetDb(t.db); await t.db.query('truncate schools restart identity cascade'); });
-  const register = async (email: string, role: 'teacher' | 'school_admin') => (await call('POST', '/auth/register', undefined, { email, password: PASSWORD, displayName: role === 'teacher' ? 'Mr Mensah' : 'Head', role })).body.accessToken as string;
+  const register = async (email: string, role: 'teacher' | 'school_admin') => (await call('POST', '/auth/register', undefined, { email, ...contactFor(email), password: PASSWORD, displayName: role === 'teacher' ? 'Mr Mensah' : 'Head', role })).body.accessToken as string;
 
   async function setup() {
     const admin = await register('admin@school.test', 'school_admin'); const teacher = await register('teacher@school.test', 'teacher');

@@ -5,6 +5,7 @@ import { AuthUser } from '../auth/auth.types';
 import { CurrentUser, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { AccountService } from './account.service';
+import { ContactService, contactSchema, verifySchema } from './contact.service';
 
 const code = z.object({ code: z.string().trim().min(6).max(12) }).strict();
 const disable = z.object({ password: z.string().min(1).max(128), code: z.string().trim().min(6).max(12) }).strict();
@@ -17,7 +18,15 @@ const payee = z.object({
 
 @Controller('account')
 export class AccountController {
-  constructor(private readonly a: AccountService) {}
+  constructor(private readonly a: AccountService, private readonly contact: ContactService) {}
+
+  @Get('contact') getContact(@CurrentUser() u: AuthUser) { return this.contact.get(u.id); }
+  @Throttle({ default: { limit: 10, ttl: 60_000 } }) @HttpCode(200) @Put('contact')
+  setContact(@CurrentUser() u: AuthUser, @Body(new ZodPipe(contactSchema)) d: any, @Ip() ip: string) { return this.contact.update(u.id, d, ip); }
+  @Throttle({ default: { limit: 5, ttl: 60_000 } }) @HttpCode(200) @Post('contact/phone/send') sendCode(@CurrentUser() u: AuthUser) { return this.contact.sendPhoneCode(u.id); }
+  @Throttle({ default: { limit: 10, ttl: 60_000 } }) @HttpCode(200) @Post('contact/phone/verify')
+  verifyPhone(@CurrentUser() u: AuthUser, @Body(new ZodPipe(verifySchema)) d: { code: string }, @Ip() ip: string) { return this.contact.verifyPhone(u.id, d.code, ip); }
+
 
   @Get('mfa') mfa(@CurrentUser() u: AuthUser) { return this.a.mfaStatus(u.id); }
   @Throttle({ default: { limit: 5, ttl: 60_000 } }) @HttpCode(200) @Post('mfa/setup') setup(@CurrentUser() u: AuthUser) { return this.a.mfaSetup(u.id); }

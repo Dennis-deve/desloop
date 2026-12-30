@@ -154,19 +154,22 @@ export function logout() {
   saveTokens(null);
 }
 
-export async function register(email: string, password: string, displayName: string, role: 'parent' | 'teacher' | 'school_admin' | 'adult_learner', referralCode?: string): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function register(email: string, password: string, displayName: string, role: 'parent' | 'teacher' | 'school_admin' | 'adult_learner', referralCode?: string, username?: string, phone?: string): Promise<{ ok: true } | { ok: false; message: string }> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}/auth/register`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...botHeaders() },
-      body: JSON.stringify({ email, password, displayName, role, ...(role === 'adult_learner' ? { confirmAdult: true } : {}), ...(referralCode ? { referralCode } : {}) }),
+      body: JSON.stringify({ email, username, phone, password, displayName, role, ...(role === 'adult_learner' ? { confirmAdult: true } : {}), ...(referralCode ? { referralCode } : {}) }),
     });
   } catch {
     return { ok: false, message: 'You are offline. Connect to create an account.' };
   }
   if (res.status === 429) return { ok: false, message: 'Too many tries. Wait a few minutes.' };
-  if (!res.ok) return { ok: false, message: 'Could not create that account. Check the details, or try signing in instead.' };
+  if (!res.ok) {
+    const j = (await res.json().catch(() => ({}))) as { message?: string; issues?: { message: string }[] };
+    return { ok: false, message: res.status === 409 ? (j.message ?? 'That email or username is already used. Try signing in instead.') : (j.issues?.[0]?.message ?? 'Could not create that account. Check the details, or try signing in instead.') };
+  }
   const body = (await res.json()) as Tokens & { user: { role: Role; displayName: string } };
   saveTokens({ accessToken: body.accessToken, refreshToken: body.refreshToken, role: body.user.role, displayName: body.user.displayName });
   return { ok: true };

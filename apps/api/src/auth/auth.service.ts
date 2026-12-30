@@ -13,6 +13,9 @@ import { AuditService } from '../audit/audit.service';
 import { hashPassword, verifyPassword } from '../common/password';
 import { APP_CONFIG, AppConfig } from '../config';
 import { DatabaseService } from '../db/database.service';
+import { OutboxService } from '../connect/outbox.service';
+import { looksLikePhone, normalizePhone } from '../common/phone';
+import { ContactService } from '../account/contact.service';
 import { AccountService } from '../account/account.service';
 import { AccessTokenPayload, MfaChallenge, Role, TokenResponse } from './auth.types';
 import { LoginDto, RegisterDto } from './auth.schemas';
@@ -44,6 +47,8 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly audit: AuditService,
     private readonly account: AccountService,
+    private readonly outbox: OutboxService,
+    private readonly contact: ContactService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
@@ -56,19 +61,20 @@ export class AuthService {
         const adult = dto.role === 'adult_learner';
         const res = adult
           ? await c.query<UserRow>(
-              `insert into users (role, email, username, password_hash, display_name, age_band)
-               values ('student', $1, $1, $2, $3, 'adult') returning *`,
-              [dto.email, passwordHash, dto.displayName],
+              `insert into users (role, email, username, phone, password_hash, display_name, age_band)
+               values ('student', $1, $2, $3, $4, $5, 'adult') returning *`,
+              [dto.email, dto.username, dto.phone, passwordHash, dto.displayName],
             )
           : await c.query<UserRow>(
-              `insert into users (role, email, password_hash, display_name)
-               values ($1, $2, $3, $4) returning *`,
-              [dto.role, dto.email, passwordHash, dto.displayName],
+              `insert into users (role, email, username, phone, password_hash, display_name)
+               values ($1, $2, $3, $4, $5, $6) returning *`,
+              [dto.role, dto.email, dto.username, dto.phone, passwordHash, dto.displayName],
             );
         user = res.rows[0];
       } catch (err) {
         if ((err as { code?: string }).code === '23505') {
-          throw new ConflictException('An account with this email already exists');
+          const what = String((err as { constraint?: string }).constraint ?? '');
+          throw new ConflictException(what.includes('username') ? 'That username is taken. Please choose another.' : 'An account with this email already exists');
         }
         throw err;
       }
@@ -81,15 +87,16 @@ export class AuthService {
         c,
       );
       return this.issueTokens(user, randomUUID(), c);
-    });
+    }).then(async (tokens) => { await this.contact.sendPhoneCode(tokens.user.id).catch(() => undefined); return tokens; });
   }
 
   async login(dto: LoginDto, ip?: string): Promise<TokenResponse | MfaChallenge> {
+    // Sign in with a username, an email or a confirmed phone number.
     const byEmail = dto.identifier.includes('@');
-    const { rows } = await this.db.query<UserRow>(
-      `select * from users where ${byEmail ? 'email' : 'username'} = $1`,
-      [dto.identifier],
-    );
+    const phone = !byEmail && looksLikePhone(dto.identifier) ? normalizePhone(dto.identifier) : null;
+    const { rows } = phone
+      ? await this.db.query<UserRow>('select * from users where phone = $1 and phone_verified_at is not null', [phone])
+      : await this.db.query<UserRow>(`select * from users where ${byEmail ? 'email' : 'username'} = $1`, [dto.identifier]);
     const user = rows[0];
 
     if (!user) {
@@ -148,7 +155,7 @@ export class AuthService {
       );
       await this.audit.log({ actorId: user.id, action: 'auth.login', ip }, c);
       return this.issueTokens(user, randomUUID(), c);
-    });
+    }).then(async (t) => { await this.outbox.signInAlert(user.id).catch(() => undefined); return t; });
   }
 
   /** A session for an account that was already verified elsewhere (a sign-in provider). Staff are never signed in this way. */
@@ -183,7 +190,7 @@ export class AuthService {
       await c.query('update users set failed_logins = 0, locked_until = null, last_login_at = now() where id = $1', [user.id]);
       await this.audit.log({ actorId: user.id, action: 'auth.login', ip, meta: { mfa: true } }, c);
       return this.issueTokens(user, randomUUID(), c);
-    });
+    }).then(async (t) => { await this.outbox.signInAlert(user.id).catch(() => undefined); return t; });
   }
 
   async refresh(refreshToken: string, ip?: string): Promise<TokenResponse> {

@@ -87,6 +87,8 @@ export function SignUpForm() {
   const [confirm18, setConfirm18] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
+  const [phone, setPhone] = useState('');
   const [pw, setPw] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -106,7 +108,7 @@ export function SignUpForm() {
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
-          const r = await register(email.trim(), pw, name.trim(), role, ref || undefined);
+          const r = await register(email.trim(), pw, name.trim(), role, ref || undefined, username.trim(), phone.trim());
           setBusy(false); resetBotCheck();
           if (r.ok) { try { localStorage.removeItem('desloop.ref'); } catch { /* ignore */ } router.replace(homePath(loadTokens()?.role)); }
           else setError(r.message);
@@ -126,6 +128,9 @@ export function SignUpForm() {
         <p style={{ margin: 0 }}><small>By creating an account you agree to the <a href="/terms">terms</a> and the <a href="/privacy">privacy policy</a>.</small></p>
         {role === 'adult_learner' && <label style={{ display: 'flex', gap: 10, alignItems: 'center' }}><input type="checkbox" checked={confirm18} onChange={(e) => setConfirm18(e.target.checked)} data-testid="confirm-adult" style={{ width: 24, minHeight: 24 }} /> I confirm that I am 18 years old or older</label>}
         <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} /></label>
+        <label>Username<input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required minLength={3} maxLength={30} pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,29}" title="3 to 30 letters, numbers, dots, dashes or underscores" data-testid="reg-username" /></label>
+        <label>Phone number<input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" required placeholder="024 123 4567 or +233 24 123 4567" data-testid="reg-phone" /></label>
+        <small style={{ marginTop: -6 }}>We text a code to confirm it. Your phone and email are only used to send you messages from desloop, such as sign-in alerts. You can sign in with your username, email or phone.</small>
         <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
         <label>Password (at least 10 characters)<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" minLength={10} required /></label>
         {error && <p role="alert" className="msg error">{error}</p>}

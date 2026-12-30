@@ -1,4 +1,4 @@
-import { PASSWORD, TestApp, createTestApp, http, loginStudent, registerParent, resetDb } from './helpers';
+import { PASSWORD, TestApp, createTestApp, http, loginStudent, registerParent, resetDb , contactFor } from './helpers';
 
 describe('school-created pupil accounts', () => {
   let t: TestApp;
@@ -6,7 +6,7 @@ describe('school-created pupil accounts', () => {
   beforeAll(async () => { t = await createTestApp(); });
   afterAll(async () => { await t.close(); });
   beforeEach(async () => { await resetDb(t.db); await t.db.query('truncate schools restart identity cascade'); });
-  const register = async (email: string, role: 'teacher' | 'school_admin') => (await call('POST', '/auth/register', undefined, { email, password: PASSWORD, displayName: role, role })).body.accessToken as string;
+  const register = async (email: string, role: 'teacher' | 'school_admin') => (await call('POST', '/auth/register', undefined, { email, ...contactFor(email), password: PASSWORD, displayName: role, role })).body.accessToken as string;
 
   it('needs the consent confirmation, then makes working logins; the parent can claim one', async () => {
     const admin = await register('a@school.test', 'school_admin'); const teacher = await register('t@school.test', 'teacher');

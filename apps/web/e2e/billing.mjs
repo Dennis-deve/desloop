@@ -35,7 +35,7 @@ const browser = await chromium.launch();
 const page = await (await browser.newContext()).newPage();
 await page.goto(web + '/signin');
 await page.click('[data-testid=to-signup]');
-await page.fill('input:not([type=email]):not([type=password]):not(select)', 'Ama Parent');
+await page.fill('label:has-text("Your name") input', 'Ama Parent'); await page.fill('[data-testid=reg-username]', 'ama' + Date.now().toString(36)); await page.fill('[data-testid=reg-phone]', '02' + String(Date.now()).slice(-8));
 await page.fill('input[type=email]', `pay-${Date.now()}@example.com`);
 await page.fill('input[type=password]', 'correct-horse-battery');
 await page.click('button:has-text("Create account")');

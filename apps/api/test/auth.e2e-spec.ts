@@ -23,7 +23,7 @@ describe('auth', () => {
   describe('register', () => {
     it('creates a parent, returns tokens and stores a hash, not the password', async () => {
       const res = await post('/auth/register', {
-        email: 'Parent@Example.com',
+        email: 'Parent@Example.com', username: 'Grace_P', phone: '024 123 4567',
         password: PASSWORD,
         displayName: 'Grace',
         role: 'parent',
@@ -33,22 +33,23 @@ describe('auth', () => {
       expect(res.body.refreshToken.length).toBeGreaterThan(40);
       expect(res.body.user).toMatchObject({ role: 'parent', displayName: 'Grace' });
 
-      const { rows } = await t.db.query('select email, password_hash from users');
+      const { rows } = await t.db.query('select email, username, phone, phone_verified_at, password_hash from users');
       expect(rows).toHaveLength(1);
       expect(rows[0].email).toBe('parent@example.com');
+      expect(rows[0]).toMatchObject({ username: 'grace_p', phone: '+233241234567', phone_verified_at: null }); // typed in any style, stored one way, not confirmed yet
       expect(rows[0].password_hash).toMatch(/^scrypt\$/);
       expect(rows[0].password_hash).not.toContain(PASSWORD);
     });
 
     it('lets an adult sign up as a learner only after confirming they are 18 or older', async () => {
-      const body = { email: 'Adult@Example.com', password: PASSWORD, displayName: 'Kojo', role: 'adult_learner' };
+      const body = { email: 'Adult@Example.com', username: 'kojo.a', phone: '+233 20 765 4321', password: PASSWORD, displayName: 'Kojo', role: 'adult_learner' };
       expect((await post('/auth/register', body)).status).toBe(400);
       expect((await post('/auth/register', { ...body, confirmAdult: false })).status).toBe(400);
       const ok = await post('/auth/register', { ...body, confirmAdult: true });
       expect(ok.status).toBe(201);
       expect(ok.body.user).toMatchObject({ role: 'student', displayName: 'Kojo' });
       const { rows } = await t.db.query('select role, email, username, age_band from users');
-      expect(rows[0]).toMatchObject({ role: 'student', email: 'adult@example.com', username: 'adult@example.com', age_band: 'adult' });
+      expect(rows[0]).toMatchObject({ role: 'student', email: 'adult@example.com', username: 'kojo.a', age_band: 'adult' });
       // can sign in by email and sees their band
       const login = await post('/auth/login', { identifier: 'adult@example.com', password: PASSWORD });
       expect(login.status).toBe(200);
@@ -78,7 +79,7 @@ describe('auth', () => {
     it('rejects a duplicate email regardless of case', async () => {
       await registerParent(t.baseUrl, 'dup@example.com');
       const res = await post('/auth/register', {
-        email: 'DUP@example.com',
+        email: 'DUP@example.com', username: 'dup.other', phone: '+233200009999',
         password: PASSWORD,
         displayName: 'Other',
         role: 'teacher',

@@ -6,7 +6,7 @@ const S = process.argv[2];
 const web = 'http://localhost:3000', api = 'http://localhost:3001', PW = 'correct-horse-battery';
 const check = (c, m) => { if (!c) { console.error('FAIL:', m); process.exit(1); } console.log('ok  ', m); };
 const j = async (method, path, body, token) => { const r = await fetch(api + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, body: await r.json().catch(() => ({})) }; };
-const reg = (email, name, role = 'adult_learner') => j('POST', '/auth/register', { email, password: PW, displayName: name, role, ...(role === 'adult_learner' ? { confirmAdult: true } : {}) });
+const reg = (email, name, role = 'adult_learner') => j('POST', '/auth/register', { email, username: 'u' + Math.random().toString(36).slice(2, 10), phone: '02' + String(Math.random()).slice(2, 10), password: PW, displayName: name, role, ...(role === 'adult_learner' ? { confirmAdult: true } : {}) });
 const modEmail = `mod${S}@example.com`, plainEmail = `plain${S}@example.com`;
 await reg(modEmail, 'Mo Derator'); await reg(plainEmail, 'Plain Person');
 
