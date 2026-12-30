@@ -7,6 +7,7 @@ import { homePath } from '../lib/nav';
 import { Logo } from './logo';
 import { API_URL } from '../lib/session';
 import { useT } from './use-t';
+import { BotCheck, resetBotCheck } from './bot-check';
 
 /** Sign in with Google, Microsoft or Apple. Only the ones the site owner has set up appear. Adults and parents only. */
 export function SsoButtons({ adultConfirmed }: { adultConfirmed: boolean }) {
@@ -57,7 +58,7 @@ export function SignInForm() {
           e.preventDefault();
           setBusy(true);
           const r = mfaToken ? await completeMfa(mfaToken, code.trim()) : await login(id.trim(), pw);
-          setBusy(false);
+          setBusy(false); resetBotCheck();
           if (r.ok) router.replace(homePath(loadTokens()?.role));
           else { setError(r.message); if (r.mfaToken) setMfaToken(r.mfaToken); }
         }}
@@ -68,6 +69,7 @@ export function SignInForm() {
         <label>{t('signin.pw')}<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required /></label>
         {mfaToken && <label>Code from your authenticator app (or a recovery code)<input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" required data-testid="mfa-code" /></label>}
         {error && <p role="alert" className="msg error">{error}</p>}
+        <BotCheck />
         <button disabled={busy}>{busy ? t('signin.busy') : mfaToken ? 'Check code' : t('signin.go')}</button>
       </form>
       <SsoButtons adultConfirmed={adult18} />
@@ -105,7 +107,7 @@ export function SignUpForm() {
           e.preventDefault();
           setBusy(true);
           const r = await register(email.trim(), pw, name.trim(), role, ref || undefined);
-          setBusy(false);
+          setBusy(false); resetBotCheck();
           if (r.ok) { try { localStorage.removeItem('desloop.ref'); } catch { /* ignore */ } router.replace(homePath(loadTokens()?.role)); }
           else setError(r.message);
         }}
@@ -127,6 +129,7 @@ export function SignUpForm() {
         <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
         <label>Password (at least 10 characters)<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" minLength={10} required /></label>
         {error && <p role="alert" className="msg error">{error}</p>}
+        <BotCheck />
         <button disabled={busy || (role === 'adult_learner' && !confirm18)}>{busy ? 'Creating…' : 'Create account'}</button>
       </form>
       <p>Already have an account? <Link href="/signin">Sign in</Link></p>

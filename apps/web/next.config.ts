@@ -10,13 +10,13 @@ const dev = process.env.NODE_ENV !== 'production';
  */
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ''}`,
+  `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   `connect-src 'self' ${api}${dev ? ' ws: wss:' : ''}`,
   "media-src 'self' blob: https:",
-  "frame-src 'self' about: blob: data: https://www.youtube-nocookie.com https://player.vimeo.com",
+  "frame-src 'self' https://challenges.cloudflare.com about: blob: data: https://www.youtube-nocookie.com https://player.vimeo.com",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "object-src 'none'",

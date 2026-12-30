@@ -1,3 +1,10 @@
+// The Cloudflare Turnstile token for the form being filled in. Empty when no site key is set (the check is then off).
+let botToken = '';
+export const setBotToken = (t: string | undefined): void => { botToken = t || ''; };
+/** Headers that carry the human check on the calls the server protects (sign-up, sign-in, waitlist). */
+export const botHeaders = (): Record<string, string> => (botToken ? { 'x-turnstile-token': botToken } : {});
+export const TURNSTILE_SITE_KEY: string = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '';
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
 export type Role = 'student' | 'parent' | 'teacher' | 'school_admin' | 'platform_admin';
@@ -116,7 +123,7 @@ export async function login(identifier: string, password: string): Promise<Login
   try {
     res = await fetch(`${API_URL}/auth/login`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...botHeaders() },
       body: JSON.stringify({ identifier, password }),
     });
   } catch {
@@ -133,7 +140,7 @@ export async function login(identifier: string, password: string): Promise<Login
 export async function completeMfa(mfaToken: string, code: string): Promise<LoginResult> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/auth/mfa`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mfaToken, code }) });
+    res = await fetch(`${API_URL}/auth/mfa`, { method: 'POST', headers: { 'content-type': 'application/json', ...botHeaders() }, body: JSON.stringify({ mfaToken, code }) });
   } catch {
     return { ok: false, message: 'You are offline. Connect once to sign in.' };
   }
@@ -152,7 +159,7 @@ export async function register(email: string, password: string, displayName: str
   try {
     res = await fetch(`${API_URL}/auth/register`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...botHeaders() },
       body: JSON.stringify({ email, password, displayName, role, ...(role === 'adult_learner' ? { confirmAdult: true } : {}), ...(referralCode ? { referralCode } : {}) }),
     });
   } catch {
