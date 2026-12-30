@@ -1,0 +1,28 @@
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const API = 'http://localhost:3001', WEB = 'http://localhost:3000';
+const stamp = Date.now(); const adminEmail = `adm${stamp}@example.com`, famEmail = `fam${stamp}@example.com`;
+const reg = (email, name) => fetch(`${API}/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'Sup3r-secret-pass!', displayName: name, role: 'parent' }) });
+await reg(adminEmail, 'Ada Admin'); await reg(famEmail, `Fatima ${stamp}`);
+execSync(`psql -h 127.0.0.1 -p 5433 -U postgres desloop_e2e -c "update users set role='platform_admin' where email='${adminEmail}'"`, { stdio: 'ignore' });
+const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1200, height: 900 } })).newPage();
+const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+await p.goto(`${WEB}/signin`); await p.fill('input[autocomplete=username]', adminEmail); await p.fill('input[type=password]', 'Sup3r-secret-pass!'); await p.click('button:has-text("Sign in")');
+await p.waitForURL(/admin|learn|parent/, { timeout: 15000 }); await p.goto(`${WEB}/admin`);
+await p.waitForSelector('[data-testid=health]', { timeout: 15000 });
+console.log('health shown:', await p.locator('[data-testid=health]').innerText().then((t) => t.includes('Needs attention')));
+await p.fill('[data-testid=user-search]', String(stamp)); await p.waitForSelector(`strong:has-text("Fatima ${stamp}")`);
+await p.locator(`li:has-text("Fatima ${stamp}") button:has-text("Open")`).click(); await p.waitForSelector('[data-testid=user-profile]');
+await p.fill('[data-testid=user-reason]', 'Pilot family gift'); await p.click('button:has-text("Give free access")');
+await p.waitForSelector('text=Gave 30 days of free access.'); console.log('granted: 1');
+await p.fill('[data-testid=user-reason]', 'Parent asked to pause'); await p.click('button:has-text("Pause account")'); await p.waitForSelector('text=Account paused and signed out.');
+await p.fill('[data-testid=ann-title]', 'Short maintenance at 3pm'); await p.selectOption('label:has-text("Type") select', 'maintenance'); await p.click('[data-testid=ann-post]'); await p.waitForSelector('text=Posted.');
+await p.fill('[data-testid=audit-action]', 'admin.'); await p.waitForTimeout(900);
+console.log('audit rows:', await p.locator('[data-testid=audit-table] tbody tr').count());
+await p.locator('[data-testid=user-search]').scrollIntoViewIfNeeded(); await p.screenshot({ path: '/tmp/admin-tools.png', fullPage: false });
+// A visitor sees the maintenance banner
+const v = await (await b.newContext()).newPage(); await v.goto(`${WEB}/`); await v.waitForSelector('[data-testid=announcements]', { timeout: 10000 });
+console.log('visitor banner:', await v.locator('[data-testid=announcements]').innerText());
+console.log('errors:', JSON.stringify(errs)); await b.close();

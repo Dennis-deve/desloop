@@ -1,0 +1,190 @@
+'use client';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import { api } from '../lib/api';
+import { API_URL, getAccessToken } from '../lib/session';
+import { Notice, Section } from './shell';
+
+const when = (s?: string | null) => (s ? new Date(s).toLocaleString() : 'never');
+const ROLES = ['', 'parent', 'student', 'teacher', 'school_admin', 'platform_admin'];
+
+interface UserRow { id: string; role: string; email: string | null; username: string | null; displayName: string; ageBand: string | null; status: string; lastLoginAt: string | null; createdAt: string; lockedUntil: string | null; hasAccess: boolean }
+interface Profile extends UserRow { failedLogins: number; parents: { id: string; displayName: string }[]; children: { id: string; displayName: string; username: string | null; status: string }[]; subscription: { planId: string; currentPeriodEnd: string; active: boolean } | null; mfaEnabled: boolean; activeSessions: number; recentActivity: { at: string; action: string; meta: Record<string, unknown> }[] }
+
+/** Find any person, see who they are linked to, pause or restore them, end their sessions, unlock them, and give or take back free access. */
+export function UserDirectory() {
+  const [q, setQ] = useState(''); const [role, setRole] = useState(''); const [status, setStatus] = useState('');
+  const [data, setData] = useState<{ total: number; users: UserRow[] } | null>(null); const [open, setOpen] = useState<Profile | null>(null);
+  const [error, setError] = useState(''); const [ok, setOk] = useState(''); const [reason, setReason] = useState(''); const [days, setDays] = useState(30);
+  const load = useCallback(async () => {
+    const p = new URLSearchParams(); if (q.trim()) p.set('q', q.trim()); if (role) p.set('role', role); if (status) p.set('status', status);
+    try { setData(await api('GET', `/admin/users?${p}`)); } catch (e) { setError((e as Error).message); }
+  }, [q, role, status]);
+  useEffect(() => { const t = setTimeout(() => void load(), 250); return () => clearTimeout(t); }, [load]);
+  async function show(id: string, keepNotice = false) { if (!keepNotice) { setError(''); setOk(''); } setReason(''); try { setOpen(await api('GET', `/admin/users/${id}`)); } catch (e) { setError((e as Error).message); } }
+  async function act(path: string, body: unknown, done: string) {
+    setError(''); setOk('');
+    try { await api('POST', `/admin/users/${open!.id}/${path}`, body); setOk(done); await show(open!.id, true); await load(); } catch (e) { setError((e as Error).message); }
+  }
+  const needReason = reason.trim().length < 3;
+  return (
+    <Section title="👥 People">
+      <p style={{ marginTop: 0 }}>Search every account. Pausing someone signs them out and stops new sign-ins. Admin accounts cannot be changed here.</p>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+        <label>Search<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="name, email or username" data-testid="user-search" /></label>
+        <label>Role<select value={role} onChange={(e) => setRole(e.target.value)}>{ROLES.map((r) => <option key={r} value={r}>{r || 'Everyone'}</option>)}</select></label>
+        <label>Status<select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any</option><option value="active">Active</option><option value="disabled">Paused</option></select></label>
+      </div>
+      <Notice error={error} ok={ok} />
+      {data && <p><small>{data.total} found{data.total > data.users.length ? `, showing the newest ${data.users.length}` : ''}</small></p>}
+      <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
+        {data?.users.map((u) => (
+          <Fragment key={u.id}>
+            <li className="panel-soft row between" data-testid={`user-${u.id}`}>
+              <span style={{ flex: 1, minWidth: 200 }}><strong>{u.displayName}</strong> <span className="chip">{u.role === 'student' && u.ageBand === 'adult' ? 'adult learner' : u.role}</span>{u.status === 'disabled' && <span className="chip warn">paused</span>}{u.hasAccess && <span className="chip">has access</span>}<br /><small>{u.email ?? u.username} · last sign-in {when(u.lastLoginAt)}</small></span>
+              <button className="ghost" onClick={() => (open?.id === u.id ? setOpen(null) : show(u.id))}>{open?.id === u.id ? 'Close' : 'Open'}</button>
+            </li>
+            {open?.id === u.id && (
+              <li className="panel" data-testid="user-profile">
+                <p><small>Joined {when(open.createdAt)} · sign-in codes {open.mfaEnabled ? 'on' : 'off'} · {open.activeSessions} signed-in device(s){open.failedLogins ? ` · ${open.failedLogins} failed tries` : ''}{open.lockedUntil && new Date(open.lockedUntil) > new Date() ? ` · locked until ${when(open.lockedUntil)}` : ''}</small></p>
+                {!!open.parents.length && <p>Parent: {open.parents.map((p) => p.displayName).join(', ')}</p>}
+                {!!open.children.length && <p>Children: {open.children.map((c) => `${c.displayName}${c.status === 'disabled' ? ' (paused)' : ''}`).join(', ')}</p>}
+                <p>Subscription: {open.subscription ? `${open.subscription.planId}, ${open.subscription.active ? 'until' : 'ended'} ${when(open.subscription.currentPeriodEnd)}` : 'none'}</p>
+                {open.role !== 'platform_admin' && (
+                  <div className="stack">
+                    <label>Reason (kept in the audit log)<input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} data-testid="user-reason" /></label>
+                    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                      {open.status === 'active'
+                        ? <button disabled={needReason} onClick={() => act('disable', { reason }, 'Account paused and signed out.')}>Pause account</button>
+                        : <button onClick={() => act('enable', undefined, 'Account restored.')}>Restore account</button>}
+                      <button className="ghost" onClick={() => act('signout', undefined, 'Signed out everywhere.')}>Sign out everywhere</button>
+                      <button className="ghost" onClick={() => act('unlock', undefined, 'Unlocked.')}>Unlock</button>
+                    </div>
+                    {(open.role === 'parent' || (open.role === 'student' && open.ageBand === 'adult')) && (
+                      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+                        <label>Free days<input type="number" min={1} max={366} value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ width: 90 }} /></label>
+                        <button disabled={needReason} onClick={() => act('grant-access', { days, reason }, `Gave ${days} days of free access.`)}>Give free access</button>
+                        {open.subscription?.planId === 'complimentary' && open.subscription.active && <button className="ghost" disabled={needReason} onClick={() => act('revoke-access', { reason }, 'Free access ended.')}>End free access</button>}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {!!open.recentActivity.length && <details><summary>Recent activity</summary><ul>{open.recentActivity.map((a, i) => <li key={i}><small>{when(a.at)} · {a.action}</small></li>)}</ul></details>}
+              </li>
+            )}
+          </Fragment>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+interface AuditEntry { id: string; at: string; actorName: string | null; actorId: string | null; action: string; entity: string | null; entityId: string | null; ip: string | null; meta: Record<string, unknown> }
+
+/** Who did what, and when. Filter it and download it. */
+export function AuditViewer() {
+  const [action, setAction] = useState(''); const [actor, setActor] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('');
+  const [data, setData] = useState<{ total: number; entries: AuditEntry[] } | null>(null); const [error, setError] = useState(''); const [page, setPage] = useState(0);
+  const qs = useCallback(() => { const p = new URLSearchParams(); if (action.trim()) p.set('action', action.trim()); if (actor.trim()) p.set('actor', actor.trim()); if (from) p.set('from', new Date(from).toISOString()); if (to) p.set('to', new Date(to + 'T23:59:59').toISOString()); return p; }, [action, actor, from, to]);
+  useEffect(() => { setPage(0); }, [action, actor, from, to]);
+  useEffect(() => { const t = setTimeout(async () => { const p = qs(); p.set('limit', '25'); p.set('offset', String(page * 25)); try { setData(await api('GET', `/admin/audit?${p}`)); setError(''); } catch (e) { setError((e as Error).message); } }, 250); return () => clearTimeout(t); }, [qs, page]);
+  async function download() {
+    try {
+      const r = await fetch(`${API_URL}/admin/audit.csv?${qs()}`, { headers: { authorization: `Bearer ${await getAccessToken()}` } });
+      if (!r.ok) throw new Error('Could not download the audit log');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = 'desloop-audit.csv'; a.click(); URL.revokeObjectURL(a.href);
+    } catch (e) { setError((e as Error).message); }
+  }
+  return (
+    <Section title="🧾 Audit log">
+      <p style={{ marginTop: 0 }}>A permanent record of sensitive actions. It cannot be edited or deleted. Downloading it is recorded too.</p>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+        <label>Action contains<input value={action} onChange={(e) => setAction(e.target.value)} placeholder="e.g. admin.user" data-testid="audit-action" /></label>
+        <label>Person id<input value={actor} onChange={(e) => setActor(e.target.value)} placeholder="user id" /></label>
+        <label>From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label>To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <button className="ghost" onClick={download}>Download CSV</button>
+      </div>
+      <Notice error={error} />
+      {data && <p><small>{data.total} entries</small></p>}
+      <div style={{ overflowX: 'auto' }}>
+        <table data-testid="audit-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>About</th></tr></thead>
+          <tbody>{data?.entries.map((e) => <tr key={e.id}><td>{when(e.at)}</td><td>{e.actorName ?? e.actorId?.slice(0, 8) ?? 'system'}</td><td>{e.action}</td><td>{[e.entity, e.entityId?.slice(0, 8)].filter(Boolean).join(' ')}</td></tr>)}</tbody></table>
+      </div>
+      <div className="row" style={{ gap: 8, marginTop: 8 }}>
+        <button className="ghost" disabled={page === 0} onClick={() => setPage(page - 1)}>Newer</button>
+        <button className="ghost" disabled={!data || (page + 1) * 25 >= data.total} onClick={() => setPage(page + 1)}>Older</button>
+      </div>
+    </Section>
+  );
+}
+
+interface Ann { id: string; title: string; body: string; level: string; audience: string; startsAt: string; endsAt: string | null; active: boolean; live: boolean }
+const AUD: [string, string][] = [['all', 'Everyone'], ['parents', 'Parents'], ['children', 'Children'], ['adults', 'Adult learners'], ['teachers', 'Teachers'], ['school_admins', 'School admins']];
+
+/** Banners that show at the top of the app, such as a maintenance notice or news. Optionally also sent to each person's notifications. */
+export function Announcements() {
+  const [list, setList] = useState<Ann[]>([]); const [error, setError] = useState(''); const [ok, setOk] = useState('');
+  const [f, setF] = useState({ title: '', body: '', level: 'info', audience: 'all', endsAt: '', notify: false });
+  const load = useCallback(async () => { try { setList(await api('GET', '/admin/announcements')); } catch (e) { setError((e as Error).message); } }, []);
+  useEffect(() => { void load(); }, [load]);
+  async function post() {
+    setError(''); setOk('');
+    try {
+      const r = await api<{ notified: number }>('POST', '/admin/announcements', { title: f.title, body: f.body, level: f.level, audience: f.audience, ...(f.endsAt ? { endsAt: new Date(f.endsAt).toISOString() } : {}), notify: f.notify });
+      setOk(`Posted${f.notify ? ` and sent to ${r.notified} people` : ''}.`); setF({ ...f, title: '', body: '' }); await load();
+    } catch (e) { setError((e as Error).message); }
+  }
+  async function toggle(a: Ann) { try { await api('PUT', `/admin/announcements/${a.id}`, { active: !a.active }); await load(); } catch (e) { setError((e as Error).message); } }
+  return (
+    <Section title="📣 Announcements and maintenance notices">
+      <div className="stack">
+        <label>Title<input value={f.title} maxLength={80} onChange={(e) => setF({ ...f, title: e.target.value })} data-testid="ann-title" /></label>
+        <label>Details (optional)<textarea value={f.body} maxLength={500} rows={2} onChange={(e) => setF({ ...f, body: e.target.value })} /></label>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+          <label>Type<select value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })}><option value="info">News</option><option value="success">Good news</option><option value="warning">Warning</option><option value="maintenance">Maintenance</option></select></label>
+          <label>For<select value={f.audience} onChange={(e) => setF({ ...f, audience: e.target.value })}>{AUD.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+          <label>Ends (optional)<input type="datetime-local" value={f.endsAt} onChange={(e) => setF({ ...f, endsAt: e.target.value })} /></label>
+          <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={f.notify} onChange={(e) => setF({ ...f, notify: e.target.checked })} /> Also send to notifications</label>
+        </div>
+        <button onClick={post} disabled={f.title.trim().length < 3} data-testid="ann-post">Post it</button>
+      </div>
+      <Notice error={error} ok={ok} />
+      <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
+        {list.map((a) => (
+          <li key={a.id} className="panel-soft row between"><span style={{ flex: 1, minWidth: 200 }}><strong>{a.title}</strong> <span className="chip">{a.level}</span> <span className="chip">{AUD.find(([k]) => k === a.audience)?.[1]}</span>{a.live ? <span className="chip">showing now</span> : <span className="chip warn">not showing</span>}<br /><small>{a.body}</small></span>
+            <button className="ghost" onClick={() => toggle(a)}>{a.active ? 'Turn off' : 'Turn on'}</button></li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+interface Health { checkedAt: string; uptimeSeconds: number; node: string; database: { ok: boolean; pingMs: number; sizeMb: number }; ai: { configured: boolean; reachable: boolean | null; ms: number | null }; load: { inflight: number; shed: number; lagMs: number; draining: boolean }; attention: Record<string, number>; sessions: number }
+const ATTN: Record<string, string> = { openSafeguarding: 'Open safeguarding cases', draftsInReview: 'Lessons waiting for review', newWaitlist: 'New waitlist sign-ups', lockedAccounts: 'Locked accounts', disabledAccounts: 'Paused accounts', failedLogins24h: 'Failed sign-ins in 24 hours' };
+
+/** Is the platform well, and what needs a person today. */
+export function PlatformHealth() {
+  const [h, setH] = useState<Health | null>(null); const [error, setError] = useState('');
+  const load = useCallback(async () => { try { setH(await api('GET', '/admin/health')); setError(''); } catch (e) { setError((e as Error).message); } }, []);
+  useEffect(() => { void load(); const t = setInterval(() => void load(), 30000); return () => clearInterval(t); }, [load]);
+  const dot = (good: boolean | null) => (good === null ? '⚪' : good ? '🟢' : '🔴');
+  return (
+    <Section title="🩺 Platform health">
+      <Notice error={error} />
+      {h && (
+        <div data-testid="health">
+          <p className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+            <span>{dot(h.database.ok)} Database {h.database.pingMs} ms, {h.database.sizeMb} MB</span>
+            <span>{dot(h.ai.configured ? h.ai.reachable : null)} AI service {h.ai.configured ? (h.ai.reachable ? `${h.ai.ms} ms` : 'not reachable') : 'not set up'}</span>
+            <span>{dot(!h.load.draining && h.load.shed === 0)} Load: {h.load.inflight} in flight, {h.load.shed} turned away since start</span>
+            <span>⏱ Up {Math.floor(h.uptimeSeconds / 3600)}h {Math.floor((h.uptimeSeconds % 3600) / 60)}m</span>
+            <span>🔐 {h.sessions} sessions</span>
+          </p>
+          <h3>Needs attention</h3>
+          <ul>{Object.entries(ATTN).map(([k, l]) => <li key={k}>{l}: <strong>{h.attention[k] ?? 0}</strong></li>)}</ul>
+          <button className="ghost" onClick={load}>Refresh</button>
+        </div>
+      )}
+    </Section>
+  );
+}
