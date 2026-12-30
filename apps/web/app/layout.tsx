@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { AppShell } from './app-shell';
 import { InstallArrow } from './install-arrow';
+import { AnnouncementBanner } from './announcement-banner';
 import { TextMotion } from './text-motion';
 import { ClientOnly } from './client-only';
 import { RegisterServiceWorker } from './register-sw';
@@ -31,7 +32,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <RegisterServiceWorker />
         <noscript>desloop needs JavaScript to run.</noscript>
-        <ClientOnly><main className="page">{children}</main><AppShell /><InstallArrow /><TextMotion /></ClientOnly>
+        <ClientOnly><AnnouncementBanner /><main className="page">{children}</main><AppShell /><InstallArrow /><TextMotion /></ClientOnly>
       </body>
     </html>
   );
