@@ -1,3 +1,4 @@
+import { AiLimitsService } from '../governance/ai-limits.service';
 import { BadGatewayException, ConflictException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
@@ -24,6 +25,7 @@ export class StudioService {
     private readonly audit: AuditService,
     private readonly content: ContentService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly limits: AiLimitsService,
   ) {}
 
   private async nextOrder(): Promise<number> {
@@ -36,6 +38,7 @@ export class StudioService {
 
   async generate(adminId: string, dto: GenerateDto, ip?: string) {
     if (!this.cfg.aiServiceUrl) throw new ServiceUnavailableException('The AI service is not configured');
+    await this.limits.reserve(adminId, 'studio');
     let res: Response;
     try {
       res = await fetch(`${this.cfg.aiServiceUrl}/studio/draft`, {
@@ -140,10 +143,49 @@ export class StudioService {
          on conflict (id) do update set draft_id = $2, content = $3, published_by = $4, published_at = now()`,
         [lesson.id, id, JSON.stringify(lesson), adminId],
       );
+      await q.query(`insert into published_lesson_versions (lesson_id, draft_id, content, published_by, note) values ($1, $2, $3, $4, 'Published')`, [lesson.id, id, JSON.stringify(lesson), adminId]);
       await q.query(`update lesson_drafts set status = 'approved', reviewer_id = $2, updated_at = now() where id = $1`, [id, adminId]);
       await this.audit.log({ actorId: adminId, action: 'studio.approve', entity: 'lesson_draft', entityId: id, ip, meta: { lessonId: lesson.id } }, q);
     });
     await this.content.reload();
     return this.get(id);
+  }
+
+  // ---------- lesson history and rollback ----------
+
+  /** Published (non built-in) lessons, with how many versions each has. */
+  async publishedLessons() {
+    return (await this.db.query(
+      `select p.id, p.content->>'title' as title, p.content->>'track' as track, p.published_at as "publishedAt",
+              (select count(*)::int from published_lesson_versions v where v.lesson_id = p.id) as versions
+         from published_lessons p order by p.published_at desc limit 300`)).rows;
+  }
+
+  async lessonVersions(lessonId: string) {
+    const cur = (await this.db.query('select 1 from published_lessons where id = $1', [lessonId])).rows[0];
+    if (!cur) throw new NotFoundException('That lesson is not published');
+    const rows = (await this.db.query(
+      `select v.id, v.published_at as "publishedAt", v.note, v.content->>'title' as title, u.display_name as "publishedBy",
+              (v.content = (select content from published_lessons where id = $1)) as "isCurrent"
+         from published_lesson_versions v left join users u on u.id = v.published_by where v.lesson_id = $1 order by v.id desc limit 50`, [lessonId])).rows;
+    return rows;
+  }
+
+  /** Puts an earlier version back in front of learners. The current version stays in the history, so a rollback can be undone. */
+  async rollback(adminId: string, lessonId: string, versionId: number, reason: string, ip?: string) {
+    const v = (await this.db.query<{ id: number; draft_id: string | null; content: unknown }>('select id, draft_id, content from published_lesson_versions where id = $1 and lesson_id = $2', [versionId, lessonId])).rows[0];
+    if (!v) throw new NotFoundException('That version was not found for this lesson');
+    const lesson = lessonSchema.parse(v.content); // an old version must still pass today's content rules
+    if (this.content.isBuiltIn(lesson.id)) throw new ConflictException('That lesson id belongs to a built-in lesson');
+    await this.db.tx(async (q) => {
+      const cur = (await q.query<{ same: boolean }>('select (content = $2::jsonb) as same from published_lessons where id = $1 for update', [lessonId, JSON.stringify(lesson)])).rows[0];
+      if (!cur) throw new NotFoundException('That lesson is not published');
+      if (cur.same) throw new ConflictException('That version is already the live one');
+      await q.query('update published_lessons set draft_id = coalesce($2, draft_id), content = $3, published_by = $4, published_at = now() where id = $1', [lessonId, v.draft_id, JSON.stringify(lesson), adminId]);
+      await q.query(`insert into published_lesson_versions (lesson_id, draft_id, content, published_by, note) values ($1, $2, $3, $4, $5)`, [lessonId, v.draft_id, JSON.stringify(lesson), adminId, `Rolled back to version ${v.id}: ${reason}`.slice(0, 300)]);
+      await this.audit.log({ actorId: adminId, action: 'studio.rollback', entity: 'published_lesson', ip, meta: { lessonId, toVersion: v.id, reason } }, q);
+    });
+    await this.content.reload();
+    return this.lessonVersions(lessonId);
   }
 }

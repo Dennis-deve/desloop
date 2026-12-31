@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, HttpException } from '@nestjs/common';
+import { AiLimitsService } from '../governance/ai-limits.service';
 import { AuditService } from '../audit/audit.service';
 import { APP_CONFIG, AppConfig } from '../config';
 import { MentorService } from '../mentor/mentor.service';
@@ -11,9 +12,13 @@ export interface ChatAnswer { text: string; degraded: boolean; safety: boolean }
 @Injectable()
 export class AiStudioService {
   private readonly log = new Logger(AiStudioService.name);
-  constructor(@Inject(APP_CONFIG) private readonly cfg: AppConfig, private readonly audit: AuditService, private readonly mentor: MentorService, private readonly db: DatabaseService, private readonly safeguarding: SafeguardingService) {}
+  constructor(@Inject(APP_CONFIG) private readonly cfg: AppConfig, private readonly audit: AuditService, private readonly mentor: MentorService, private readonly db: DatabaseService, private readonly safeguarding: SafeguardingService, private readonly limits: AiLimitsService) {}
 
   async chat(studentId: string, dto: ChatDto, ip?: string): Promise<ChatAnswer> {
+    try { await this.limits.reserve(studentId, 'playground'); } catch (e) {
+      if (e instanceof HttpException) return { text: e.message, degraded: true, safety: false };
+      throw e;
+    }
     let answer: ChatAnswer;
     try {
       if (!this.cfg.aiServiceUrl) throw new Error('AI_SERVICE_URL is not set');

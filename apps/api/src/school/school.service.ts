@@ -1,4 +1,5 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { SchoolApprovalService } from '../governance/school-approval.service';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { DatabaseService, Queryable } from '../db/database.service';
@@ -26,13 +27,13 @@ export class SchoolService {
       );
       await c.query(`insert into school_members (school_id, user_id, role) values ($1, $2, 'admin')`, [rows[0].id, adminId]);
       await this.audit.log({ actorId: adminId, action: 'school.created', entity: 'school', entityId: rows[0].id, ip }, c);
-      return { id: rows[0].id, name, verified: false };
+      return { id: rows[0].id, name, verified: false, status: 'pending' };
     });
   }
 
   async mySchools(userId: string) {
     const { rows } = await this.db.query(
-      `select s.id, s.name, s.verified, m.role from school_members m join schools s on s.id = m.school_id
+      `select s.id, s.name, s.verified, s.status, s.seat_limit as "seatLimit", m.role from school_members m join schools s on s.id = m.school_id
        where m.user_id = $1 order by s.created_at`,
       [userId],
     );
@@ -201,6 +202,9 @@ export class SchoolService {
       await this.requireOwnChild(c, parentId, childId);
       const { rows } = await c.query<{ id: string; name: string }>('select id, name from classes where join_code = $1 and not archived', [code]);
       if (!rows[0]) throw new NotFoundException('That class code was not found');
+      const sch = (await c.query<{ school_id: string; counted: boolean }>(
+        `select c.school_id, exists (select 1 from class_students cs join classes k on k.id = cs.class_id where k.school_id = c.school_id and not k.archived and cs.student_id = $2) as counted from classes c where c.id = $1`, [rows[0].id, childId])).rows[0];
+      if (sch) await SchoolApprovalService.assertCanEnrol(c, sch.school_id, sch.counted ? 0 : 1);
       await c.query('insert into class_students (class_id, student_id, consented_by) values ($1, $2, $3) on conflict do nothing', [rows[0].id, childId, parentId]);
       await this.audit.log({ actorId: parentId, action: 'class.consent_given', entity: 'class', entityId: rows[0].id, ip, meta: { studentId: childId } }, c);
       return { classId: rows[0].id, className: rows[0].name };

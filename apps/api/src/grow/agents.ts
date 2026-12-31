@@ -1,3 +1,4 @@
+import { AiLimitsService } from '../governance/ai-limits.service';
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { APP_CONFIG, AppConfig } from '../config';
@@ -42,6 +43,7 @@ export class AgentService {
     private readonly mentor: MentorService,
     private readonly safeguarding: SafeguardingService,
     private readonly audit: AuditService,
+    private readonly limits: AiLimitsService,
   ) {}
 
   async create(userId: string, dto: AgentSpec & { licence: keyof typeof LICENCES; priceMinor: number }) {
@@ -77,6 +79,7 @@ export class AgentService {
     if (!isAdult(p)) throw new ForbiddenException('AI agents are for adults (18 or older)');
     const a = await this.owned(userId, listingId);
     if (!this.cfg.aiServiceUrl) throw new ServiceUnavailableException('The AI service is not set up yet');
+    await this.limits.reserve(userId, 'agent');
     let body: { text: string; degraded: boolean; safety?: boolean };
     try {
       const res = await fetch(`${this.cfg.aiServiceUrl}/mentor/ask`, {

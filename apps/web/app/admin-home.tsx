@@ -6,7 +6,7 @@ import { loadTokens } from '../lib/session';
 import { GrowLinks } from './review-panel';
 import { Header, Notice, Section, inputStyle } from './shell';
 
-interface School { id: string; name: string; verified: boolean }
+interface School { id: string; name: string; verified: boolean; status?: 'pending' | 'approved' | 'suspended'; seatLimit?: number | null }
 interface Overview { campuses?: { id: string; name: string; classes: number; students: number }[]; classes: { id: string; name: string; teacher: string; students: number; archived: boolean; campusId?: string | null; campus?: string | null }[]; teachers: { id: string; displayName: string; email: string }[] }
 
 export function AdminHome({ onSignOut }: { onSignOut: () => void }) {
@@ -54,7 +54,10 @@ function SchoolCard({ school, overview, onChanged, setOk, setError }: { school: 
   const [email, setEmail] = useState('');
   return (
     <Section title={school.name}>
-      {!school.verified && <p role="note">desloop has not verified this school yet. Parents will see a notice when they are asked to join a class.</p>}
+      {school.status === 'pending' && <p role="note" data-testid="school-pending">This school is waiting for approval by desloop. You can set up classes now. Adding pupils opens as soon as it is approved, and we will email you.</p>}
+      {school.status === 'suspended' && <p role="alert" className="msg error">This school account is paused. Please contact desloop.</p>}
+      {school.status === 'approved' && school.seatLimit != null && <p role="note">Your school has {school.seatLimit} pupil seats.</p>}
+      {school.status === 'approved' && !school.verified && <p role="note">desloop has not verified this school yet. Parents will see a notice when they are asked to join a class.</p>}
       <h3>Teachers</h3>
       {overview?.teachers.length === 0 && <p>No teachers added yet.</p>}
       <ul>{overview?.teachers.map((t) => <li key={t.id}>{t.displayName} ({t.email})</li>)}</ul>

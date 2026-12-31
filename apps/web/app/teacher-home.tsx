@@ -6,7 +6,7 @@ import { ClassroomPanel } from './classroom';
 import { GrowLinks } from './review-panel';
 import { Header, Notice, Section, inputStyle } from './shell';
 
-interface School { id: string; name: string; verified: boolean }
+interface School { id: string; name: string; verified: boolean; status?: 'pending' | 'approved' | 'suspended'; seatLimit?: number | null }
 interface Class { id: string; name: string; joinCode: string; archived: boolean; school: string; students: number }
 interface StudentRow { id: string; displayName: string; ageBand: string; lessonsCompleted: number; lessonsStarted: number; totalLessons: number; quizAttempts: number; quizAverage: number | null; projects: number; lastActive: string | null }
 

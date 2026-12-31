@@ -7,7 +7,7 @@ import { Header, Notice, Section } from './shell';
 import { RealLifeFacts } from './explain';
 import { ReviewPanel } from './review-panel';
 import { WaitlistAdmin } from './waitlist-admin';
-import { Announcements, AuditViewer, Campaigns, PlatformHealth, UserDirectory } from './admin-tools';
+import { AiUsage, Announcements, AuditViewer, Campaigns, DeletionQueue, LessonHistory, PlatformHealth, SchoolApprovals, UserDirectory } from './admin-tools';
 import { CourseBuilder } from './course-builder';
 import { BillingAndExports, ChiefOfStaff, ExamAdmin, DataCleanup, VideoScript } from './founder-tools';
 import { clearModuleCache } from '../lib/modules';
@@ -83,6 +83,9 @@ export function StudioHome({ onSignOut }: { onSignOut: () => void }) {
 
       <PlatformHealth />
       <UserDirectory />
+      <SchoolApprovals />
+      <DeletionQueue />
+      <AiUsage />
       <Announcements />
       <WaitlistAdmin />
       <Campaigns />
@@ -91,6 +94,7 @@ export function StudioHome({ onSignOut }: { onSignOut: () => void }) {
       <BillingAndExports />
       <ExamAdmin />
       <ReviewPanel />
+      <LessonHistory />
       <DataCleanup />
       <AuditViewer />
       <CourseBuilder onOpenDraft={(id) => { void openDraft(id); window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }} />

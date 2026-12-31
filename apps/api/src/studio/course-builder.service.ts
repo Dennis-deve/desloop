@@ -1,3 +1,4 @@
+import { AiLimitsService } from '../governance/ai-limits.service';
 import { BadGatewayException, ConflictException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { APP_CONFIG, AppConfig } from '../config';
@@ -17,7 +18,7 @@ export class CourseBuilderService {
   private readonly log = new Logger(CourseBuilderService.name);
   /** Replaceable in tests. */
   fetcher: typeof fetch = (...a) => fetch(...a);
-  constructor(private readonly db: DatabaseService, private readonly audit: AuditService, private readonly studio: StudioService, @Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
+  constructor(private readonly db: DatabaseService, private readonly audit: AuditService, private readonly studio: StudioService, @Inject(APP_CONFIG) private readonly cfg: AppConfig, private readonly limits: AiLimitsService) {}
 
   /** The free Render plan puts the AI service to sleep. While it wakes, Render answers 502/503/504 (not our JSON) or drops the call, so wait and try again. */
   wakeWaitMs = 90_000;
@@ -59,6 +60,7 @@ export class CourseBuilderService {
   async create(adminId: string, d: PlanInput, ip?: string) {
     const exists = await this.db.query('select 1 from course_plans where course_id = $1', [d.courseId]);
     if (exists.rowCount) throw new ConflictException('There is already a plan for that course id');
+    await this.limits.reserve(adminId, 'studio');
     const base = { course: d.title, goal: d.goal ?? '', band: d.band, level: d.level, weeks: d.weeks, extra: d.extra ?? '', tools: catalogue(d.band) };
     const { plan } = await this.ai('/studio/plan', base, 120_000);
     const id = await this.db.tx(async (q) => {
@@ -118,6 +120,7 @@ export class CourseBuilderService {
     const item = plan.items.find((i) => i.id === itemId);
     if (!item) throw new NotFoundException('Lesson not found in this plan');
     if (item.status === 'generating') throw new ConflictException('That lesson is being written already');
+    await this.limits.reserve(adminId, 'studio');
     await this.db.query(`update course_plan_items set status = 'generating', error = null where id = $1`, [itemId]);
     try {
       const earlier = plan.items.filter((i) => i.position < item.position).map((i) => i.title);

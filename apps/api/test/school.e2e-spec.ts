@@ -16,7 +16,7 @@ describe('schools, classes and consent', () => {
   async function setup() {
     const admin = await register('admin@school.test', 'school_admin', 'Head Teacher');
     const teacher = await register('teacher@school.test', 'teacher', 'Mr Mensah');
-    const school = (await http(t.baseUrl, 'POST', '/schools', { token: admin, body: { name: 'Sunrise Academy' } })).body;
+    const school = (await http(t.baseUrl, 'POST', '/schools', { token: admin, body: { name: 'Sunrise Academy' } })).body; await t.db.query("update schools set status = 'approved'");
     const add = await http(t.baseUrl, 'POST', `/schools/${school.id}/teachers`, { token: admin, body: { email: 'teacher@school.test' } });
     expect(add.status).toBe(200);
     const cls = (await http(t.baseUrl, 'POST', '/classes', { token: teacher, body: { schoolId: school.id, name: 'Basic 6 Coding' } })).body;

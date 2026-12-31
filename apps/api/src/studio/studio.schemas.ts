@@ -18,3 +18,5 @@ export type RejectDto = z.infer<typeof rejectSchema>;
 
 /** What the AI returns: no id or order yet. The API assigns them. */
 export const aiLessonSchema = lessonSchema.omit({ id: true, order: true });
+
+export const rollbackSchema = z.object({ versionId: z.number().int().positive(), reason: z.string().trim().min(3).max(200) }).strict();
