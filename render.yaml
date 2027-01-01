@@ -5,7 +5,7 @@ services:
     name: desloop-api
     runtime: node
     plan: free
-    buildCommand: npm ci --no-audit --no-fund && npm run build -w @desloop/api
+    buildCommand: npm ci --include=dev --no-audit --no-fund && npm run build -w @desloop/api
     startCommand: npm run start -w @desloop/api
     healthCheckPath: /health
     envVars:
@@ -57,7 +57,7 @@ services:
     name: desloop-web
     runtime: node
     plan: free
-    buildCommand: npm ci --no-audit --no-fund && npm run build -w @desloop/web
+    buildCommand: npm ci --include=dev --no-audit --no-fund && npm run build -w @desloop/web
     startCommand: cd apps/web && npx next start -H 0.0.0.0 -p ${PORT:-3000}
     healthCheckPath: /healthz
     envVars:
