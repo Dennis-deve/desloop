@@ -7,7 +7,7 @@ import { Header, Notice, Section } from './shell';
 import { RealLifeFacts } from './explain';
 import { ReviewPanel } from './review-panel';
 import { WaitlistAdmin } from './waitlist-admin';
-import { AiUsage, Announcements, AuditViewer, Campaigns, DeletionQueue, LessonHistory, PlatformHealth, SchoolApprovals, UserDirectory } from './admin-tools';
+import { AiUsage, Announcements, AuditViewer, Campaigns, DeletionQueue, LessonHistory, PlatformHealth, SchoolApprovals, UserDirectory, Watch } from './admin-tools';
 import { CourseBuilder } from './course-builder';
 import { BillingAndExports, ChiefOfStaff, ExamAdmin, DataCleanup, VideoScript } from './founder-tools';
 import { clearModuleCache } from '../lib/modules';
@@ -17,7 +17,7 @@ interface Mod { key: string; name: string; group: string; description: string; b
 interface Draft { id: string; status: string; origin: string; reviewNote: string | null; content: Lesson & { id: string; order: number } }
 
 const TABS = [
-  ['overview', 'Overview'], ['people', 'People'], ['schools', 'Schools and exams'], ['messages', 'Messages'],
+  ['overview', 'Overview'], ['watch', 'AI Watch'], ['people', 'People'], ['schools', 'Schools and exams'], ['messages', 'Messages'],
   ['content', 'Lessons and AI'], ['founder', 'Money and founder'], ['audit', 'Audit log'],
 ] as const;
 type TabKey = (typeof TABS)[number][0];
@@ -28,6 +28,8 @@ const STATUS: Record<string, string> = { draft: 'Draft', in_review: 'In review',
 export function StudioHome({ onSignOut }: { onSignOut: () => void }) {
   const [tab, setTab] = useState<TabKey>('overview');
   useEffect(() => { const h = window.location.hash.slice(1); if (TABS.some((t) => t[0] === h)) setTab(h as TabKey); }, []);
+  const [alerts, setAlerts] = useState(0);
+  useEffect(() => { const f = async () => { try { const r = await api<{ critical: number; warning: number }>('GET', '/admin/watch/summary'); setAlerts(r.critical + r.warning); } catch { /* badge only */ } }; void f(); const t = setInterval(() => void f(), 60000); const on = (e: Event) => setAlerts((e as CustomEvent<number>).detail); window.addEventListener('watch-count', on); return () => { clearInterval(t); window.removeEventListener('watch-count', on); }; }, []);
   const pick = (t: TabKey) => { setTab(t); window.history.replaceState(null, '', `#${t}`); window.scrollTo({ top: 0 }); };
   const [rows, setRows] = useState<Row[]>([]);
   const [mods, setMods] = useState<Mod[]>([]);
@@ -66,7 +68,7 @@ export function StudioHome({ onSignOut }: { onSignOut: () => void }) {
       <Header title="Content studio" name={loadTokens()?.displayName} onSignOut={onSignOut} />
       <Notice error={error} ok={ok} />
       <nav className="admin-menu" aria-label="Admin sections" data-testid="admin-menu">
-        {TABS.map(([k, label]) => <button key={k} type="button" className={`admin-tab${tab === k ? ' on' : ''}`} aria-current={tab === k ? 'page' : undefined} onClick={() => pick(k)} data-testid={`admin-tab-${k}`}>{label}</button>)}
+        {TABS.map(([k, label]) => <button key={k} type="button" className={`admin-tab${tab === k ? ' on' : ''}`} aria-current={tab === k ? 'page' : undefined} onClick={() => pick(k)} data-testid={`admin-tab-${k}`}>{label}{k === 'watch' && alerts > 0 && <span className="admin-badge" data-testid="watch-badge">{alerts}</span>}</button>)}
       </nav>
 
       {tab === 'overview' && <Section title="🧩 Platform branches">
@@ -94,6 +96,7 @@ export function StudioHome({ onSignOut }: { onSignOut: () => void }) {
       </Section>}
 
       {tab === 'overview' && <PlatformHealth />}
+      {tab === 'watch' && <Watch />}
       {tab === 'people' && (<><UserDirectory /><DeletionQueue /><WaitlistAdmin /></>)}
       {tab === 'schools' && (<><SchoolApprovals /><ExamAdmin /></>)}
       {tab === 'messages' && (<><Announcements /><Campaigns /></>)}

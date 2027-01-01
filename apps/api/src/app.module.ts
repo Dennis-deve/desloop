@@ -39,6 +39,7 @@ import { WaitlistModule } from './waitlist/waitlist.module';
 import { AdminModule } from './admin/admin.module';
 import { MarketingModule } from './marketing/marketing.module';
 import { GovernanceModule } from './governance/governance.module';
+import { WatchModule } from './watch/watch.module';
 
 @Module({
   imports: [
@@ -61,7 +62,7 @@ import { GovernanceModule } from './governance/governance.module';
     SchoolModule,
     BillingModule,
     StudioModule,
-    StaffModule, PathModule, NotifyModule, ConnectModule, ProjectsModule, RetentionModule, OlympiadsModule, WaitlistModule, AdminModule, MarketingModule, GovernanceModule,
+    StaffModule, PathModule, NotifyModule, ConnectModule, ProjectsModule, RetentionModule, OlympiadsModule, WaitlistModule, AdminModule, MarketingModule, GovernanceModule, WatchModule,
     AccountModule,
     InsightsModule,
     AssistantsModule,

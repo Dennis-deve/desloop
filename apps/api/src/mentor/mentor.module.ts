@@ -7,5 +7,5 @@ import { ApprovedAnswersService } from './approved-answers.service';
 import { KnowledgeSyncService } from './knowledge-sync.service';
 import { MentorService } from './mentor.service';
 
-@Module({ imports: [ContentModule], controllers: [MentorController, VoiceController, ApprovedAnswersController], providers: [MentorService, KnowledgeSyncService, ApprovedAnswersService], exports: [MentorService] })
+@Module({ imports: [ContentModule], controllers: [MentorController, VoiceController, ApprovedAnswersController], providers: [MentorService, KnowledgeSyncService, ApprovedAnswersService], exports: [MentorService, KnowledgeSyncService] })
 export class MentorModule {}
