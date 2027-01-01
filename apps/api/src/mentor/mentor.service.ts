@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
+import { AiLimitsService } from '../governance/ai-limits.service';
 import { createHmac } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { APP_CONFIG, AppConfig } from '../config';
@@ -26,6 +27,7 @@ export class MentorService {
     private readonly content: ContentService,
     private readonly db: DatabaseService,
     private readonly safeguarding: SafeguardingService,
+    private readonly limits: AiLimitsService,
   ) {}
 
   /** A stable pseudonym for the AI service's daily limits. The real student id never leaves the API. */
@@ -43,6 +45,10 @@ export class MentorService {
       }
     }
 
+    try { await this.limits.reserve(studentId, 'mentor'); } catch (e) {
+      if (e instanceof HttpException) return { text: e.message, source: 'limit', degraded: true, safety: false };
+      throw e;
+    }
     let answer: MentorAnswer;
     try {
       answer = await this.callService(studentId, dto, lesson);

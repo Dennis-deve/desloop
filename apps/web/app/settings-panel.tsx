@@ -141,11 +141,13 @@ function Payee() {
 }
 
 function MyData({ parent }: { parent: boolean }) {
-  const router = useRouter();
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
   const [pw, setPw] = useState('');
+  const [why, setWhy] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [req, setReq] = useState<{ status: string; scheduledFor: string | null; decisionNote: string | null } | null>(null);
+  useEffect(() => { api<typeof req>('GET', '/account/deletion-request').then(setReq).catch(() => undefined); }, []);
   const [kids, setKids] = useState<any[]>([]);
   useEffect(() => { if (parent) api('GET', '/children').then(setKids).catch(() => undefined); }, [parent]);
   return (
@@ -169,9 +171,20 @@ function MyData({ parent }: { parent: boolean }) {
       )}
       <h3>Delete my account</h3>
       <p>This removes your profile, posts and anything you shared. We keep only the payment and audit records the law asks us to keep, with your name removed. {parent && 'Remove your children first.'}</p>
-      <label>Password <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
-      <label>Type DELETE to confirm <input value={confirm} onChange={(e) => setConfirm(e.target.value)} data-testid="del-confirm" /></label>
-      <button className="ghost" disabled={confirm !== 'DELETE' || !pw} onClick={async () => { try { await api('POST', '/account/delete', { password: pw, confirm: 'DELETE' }); logout(); router.replace('/'); } catch (e) { setError(errText(e)); } }} data-testid="del-go">Delete my account</button>
+      {req && ['pending', 'approved'].includes(req.status) ? (
+        <div className="panel-soft" data-testid="del-status">
+          <p style={{ marginTop: 0 }}>{req.status === 'pending' ? 'We got your request and will review it soon.' : `Approved. Your account will be erased on ${new Date(req.scheduledFor as string).toLocaleDateString()}.`} Changed your mind?</p>
+          <button className="ghost" onClick={async () => { try { setReq(await api('DELETE', '/account/deletion-request')); setOk('Request cancelled. Your account stays.'); } catch (e) { setError(errText(e)); } }} data-testid="del-cancel">Cancel the request</button>
+        </div>
+      ) : (
+        <>
+          {req?.status === 'rejected' && <p role="note">Your last request was not approved: {req.decisionNote}</p>}
+          <label>Password <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" /></label>
+          <label>Why are you leaving? (optional) <input value={why} maxLength={500} onChange={(e) => setWhy(e.target.value)} /></label>
+          <label>Type DELETE to confirm <input value={confirm} onChange={(e) => setConfirm(e.target.value)} data-testid="del-confirm" /></label>
+          <button className="ghost" disabled={confirm !== 'DELETE' || !pw} onClick={async () => { try { setReq(await api('POST', '/account/deletion-request', { password: pw, reason: why.trim() || undefined })); setPw(''); setConfirm(''); setOk('Request sent. We will email you, and you can cancel it here until the account is erased.'); } catch (e) { setError(errText(e)); } }} data-testid="del-go">Ask us to delete my account</button>
+        </>
+      )}
     </section>
   );
 }

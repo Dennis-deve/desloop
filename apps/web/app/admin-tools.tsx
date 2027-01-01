@@ -231,3 +231,168 @@ export function Campaigns() {
     </Section>
   );
 }
+
+interface AiReport {
+  limits: { childDaily: number; adultDaily: number; globalDaily: number; usdPerCall: number; killSwitch: boolean };
+  today: { calls: number; users: number; estimatedUsd: number; percentOfGlobal: number }; month: { calls: number; estimatedUsd: number };
+  byDay: { day: string; calls: number; users: number; estimatedUsd: number }[]; byFeature: { feature: string; calls: number }[]; topUsers: { id: string; name: string; role: string; calls: number }[];
+}
+
+/** How much the AI helpers are used and what that costs, with daily limits and one switch to stop them all. */
+export function AiUsage() {
+  const [r, setR] = useState<AiReport | null>(null); const [f, setF] = useState<AiReport['limits'] | null>(null);
+  const [error, setError] = useState(''); const [ok, setOk] = useState('');
+  const load = useCallback(async () => { try { const x = await api<AiReport>('GET', '/admin/ai/usage?days=14'); setR(x); setF(x.limits); } catch (e) { setError((e as Error).message); } }, []);
+  useEffect(() => { void load(); }, [load]);
+  const save = async (next: AiReport['limits']) => { setError(''); setOk(''); try { await api('PUT', '/admin/ai/limits', next); setOk(next.killSwitch ? 'AI helpers are stopped for everyone.' : 'Saved.'); await load(); } catch (e) { setError((e as Error).message); } };
+  const num = (k: 'childDaily' | 'adultDaily' | 'globalDaily', label: string) => (
+    <label>{label}<input type="number" min={0} value={f?.[k] ?? 0} onChange={(e) => f && setF({ ...f, [k]: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })} data-testid={`ai-${k}`} /></label>
+  );
+  const max = Math.max(1, ...(r?.byDay.map((d) => d.calls) ?? [1]));
+  return (
+    <Section title="🤖 AI usage and cost limits">
+      <Notice error={error} ok={ok} />
+      {r && f && (
+        <>
+          {r.limits.killSwitch && <p role="alert" className="msg error">All AI helpers are stopped right now.</p>}
+          <p style={{ marginTop: 0 }} data-testid="ai-today"><strong>{r.today.calls}</strong> questions today from {r.today.users} people, about <strong>${r.today.estimatedUsd.toFixed(2)}</strong> ({r.today.percentOfGlobal}% of the daily cap). This month: {r.month.calls} questions, about ${r.month.estimatedUsd.toFixed(2)}. Cost is an estimate: questions times the price per question below.</p>
+          <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+            {num('childDaily', 'Questions per child per day')}{num('adultDaily', 'Questions per adult per day')}{num('globalDaily', 'Everyone together per day')}
+            <label>Estimated $ per question<input type="number" min={0} step={0.001} value={f.usdPerCall} onChange={(e) => setF({ ...f, usdPerCall: Math.max(0, Number(e.target.value) || 0) })} /></label>
+          </div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+            <button onClick={() => void save(f)} data-testid="ai-save">Save limits</button>
+            <button className="ghost" onClick={() => { if (r.limits.killSwitch || window.confirm('Stop every AI helper for everyone now?')) void save({ ...f, killSwitch: !r.limits.killSwitch }); }} data-testid="ai-kill">{r.limits.killSwitch ? 'Turn AI helpers back on' : 'Stop all AI helpers'}</button>
+          </div>
+          <h3>Last 14 days</h3>
+          {r.byDay.length === 0 ? <p>No questions yet.</p> : (
+            <table><thead><tr><th>Day</th><th>Questions</th><th /><th>People</th><th>About</th></tr></thead><tbody>
+              {r.byDay.map((d) => <tr key={d.day}><td>{d.day}</td><td>{d.calls}</td><td style={{ width: '40%' }}><div style={{ background: 'var(--accent, #4f46e5)', height: 8, borderRadius: 4, width: `${Math.max(2, (d.calls / max) * 100)}%` }} /></td><td>{d.users}</td><td>${d.estimatedUsd.toFixed(2)}</td></tr>)}
+            </tbody></table>
+          )}
+          {r.byFeature.length > 0 && <p>Today by helper: {r.byFeature.map((x) => `${x.feature} ${x.calls}`).join(', ')}.</p>}
+          {r.topUsers.length > 0 && <p>Most active today: {r.topUsers.map((u) => `${u.name} (${u.role}) ${u.calls}`).join(', ')}.</p>}
+        </>
+      )}
+    </Section>
+  );
+}
+
+interface DelReq { id: string; status: string; reason: string | null; requestedAt: string; scheduledFor: string | null; decisionNote: string | null; person: { name: string; email: string | null; role: string } }
+
+/** People who asked for their account to be erased. Approve with a waiting time (they can still cancel), or say why not. */
+export function DeletionQueue() {
+  const [rows, setRows] = useState<DelReq[]>([]); const [error, setError] = useState(''); const [ok, setOk] = useState('');
+  const [grace, setGrace] = useState(7); const [note, setNote] = useState<Record<string, string>>({});
+  const load = useCallback(async () => { try { setRows(await api('GET', '/admin/deletion-requests')); } catch (e) { setError((e as Error).message); } }, []);
+  useEffect(() => { void load(); }, [load]);
+  const act = async (id: string, kind: 'approve' | 'reject') => {
+    setError(''); setOk('');
+    try {
+      if (kind === 'approve') { if (grace === 0 && !window.confirm('Erase this account right now? This cannot be undone.')) return; await api('POST', `/admin/deletion-requests/${id}/approve`, { graceDays: grace }); setOk(grace === 0 ? 'Account erased.' : `Approved. It will be erased in ${grace} days unless the person cancels.`); }
+      else { await api('POST', `/admin/deletion-requests/${id}/reject`, { note: note[id] ?? '' }); setOk('Request declined. The person was emailed.'); }
+      await load();
+    } catch (e) { setError((e as Error).message); }
+  };
+  return (
+    <Section title="🗑️ Deletion requests">
+      <Notice error={error} ok={ok} />
+      {rows.length === 0 ? <p data-testid="del-empty">No requests waiting.</p> : (
+        <>
+          <label>Waiting time before erasing <select value={grace} onChange={(e) => setGrace(Number(e.target.value))}>{[0, 3, 7, 14, 30].map((d) => <option key={d} value={d}>{d === 0 ? 'Erase now' : `${d} days`}</option>)}</select></label>
+          <ul className="stack">
+            {rows.map((r) => (
+              <li key={r.id} className="panel-soft" data-testid="del-row">
+                <strong>{r.person.name}</strong> ({r.person.role}{r.person.email ? `, ${r.person.email}` : ''}) asked on {when(r.requestedAt)}.{r.reason ? ` Reason: “${r.reason}”` : ''}
+                {r.status === 'approved' ? <p>Approved. Erases on {when(r.scheduledFor)}.</p> : (
+                  <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                    <button onClick={() => void act(r.id, 'approve')}>Approve</button>
+                    <input placeholder="Reason, if declining" value={note[r.id] ?? ''} maxLength={500} onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} aria-label="Reason for declining" />
+                    <button className="ghost" disabled={(note[r.id] ?? '').trim().length < 3} onClick={() => void act(r.id, 'reject')}>Decline</button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Section>
+  );
+}
+
+interface SchoolRow { id: string; name: string; status: 'pending' | 'approved' | 'suspended'; seatLimit: number | null; seatsUsed: number; classes: number; ownerName: string; ownerEmail: string | null; statusNote: string | null }
+
+/** New schools wait here. Approve with a seat limit, change the seats later, or pause a school. */
+export function SchoolApprovals() {
+  const [rows, setRows] = useState<SchoolRow[]>([]); const [filter, setFilter] = useState('');
+  const [error, setError] = useState(''); const [ok, setOk] = useState(''); const [seats, setSeats] = useState<Record<string, string>>({});
+  const load = useCallback(async () => { try { setRows(await api('GET', `/admin/schools${filter ? `?status=${filter}` : ''}`)); } catch (e) { setError((e as Error).message); } }, [filter]);
+  useEffect(() => { void load(); }, [load]);
+  const limit = (id: string, cur: number | null) => { const v = seats[id]; if (v === undefined) return cur; return v.trim() === '' ? null : Math.max(0, Math.trunc(Number(v) || 0)); };
+  const act = async (fn: () => Promise<unknown>, done: string) => { setError(''); setOk(''); try { await fn(); setOk(done); await load(); } catch (e) { setError((e as Error).message); } };
+  return (
+    <Section title="🏫 School approval and seats">
+      <Notice error={error} ok={ok} />
+      <label>Show <select value={filter} onChange={(e) => setFilter(e.target.value)} data-testid="school-filter"><option value="">All schools</option><option value="pending">Waiting for approval</option><option value="approved">Approved</option><option value="suspended">Paused</option></select></label>
+      {rows.length === 0 ? <p>No schools here.</p> : (
+        <ul className="stack">
+          {rows.map((s) => (
+            <li key={s.id} className="panel-soft" data-testid="school-row">
+              <strong>{s.name}</strong> <span className="chip">{s.status === 'pending' ? 'waiting' : s.status === 'approved' ? 'approved' : 'paused'}</span><br />
+              <small>Run by {s.ownerName}{s.ownerEmail ? ` (${s.ownerEmail})` : ''}. {s.classes} classes, {s.seatsUsed} pupils{s.seatLimit != null ? ` of ${s.seatLimit} seats` : ', no seat limit'}.{s.statusNote ? ` Note: ${s.statusNote}` : ''}</small>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                <label>Seats (empty = no limit)<input type="number" min={0} value={seats[s.id] ?? (s.seatLimit ?? '')} onChange={(e) => setSeats({ ...seats, [s.id]: e.target.value })} style={{ width: 110 }} aria-label={`Seats for ${s.name}`} /></label>
+                {s.status !== 'approved' && <button onClick={() => void act(() => api('POST', `/admin/schools/${s.id}/approve`, { seatLimit: limit(s.id, s.seatLimit) }), 'School approved. The owner was emailed.')} data-testid="school-approve">Approve</button>}
+                {s.status === 'approved' && <button className="ghost" onClick={() => void act(() => api('PUT', `/admin/schools/${s.id}/seats`, { seatLimit: limit(s.id, s.seatLimit) }), 'Seats saved.')}>Save seats</button>}
+                {s.status !== 'suspended' && <button className="ghost" onClick={() => { const r = window.prompt('Why are you pausing this school? (the owner will see it)'); if (r && r.trim().length >= 3) void act(() => api('POST', `/admin/schools/${s.id}/suspend`, { reason: r.trim() }), 'School paused.'); }}>Pause</button>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+interface PubLesson { id: string; title: string; track: string; publishedAt: string; versions: number }
+interface LessonVersion { id: number; publishedAt: string; note: string | null; title: string; publishedBy: string | null; isCurrent: boolean }
+
+/** Every published lesson keeps its earlier versions. Put an earlier one back if a change went wrong. */
+export function LessonHistory() {
+  const [lessons, setLessons] = useState<PubLesson[]>([]); const [open, setOpen] = useState<string | null>(null); const [vers, setVers] = useState<LessonVersion[]>([]);
+  const [reason, setReason] = useState(''); const [error, setError] = useState(''); const [ok, setOk] = useState('');
+  const load = useCallback(async () => { try { setLessons(await api('GET', '/studio/lessons')); } catch (e) { setError((e as Error).message); } }, []);
+  useEffect(() => { void load(); }, [load]);
+  const show = async (id: string) => { setError(''); setReason(''); try { setVers(await api('GET', `/studio/lessons/${encodeURIComponent(id)}/versions`)); setOpen(id); } catch (e) { setError((e as Error).message); } };
+  const back = async (v: LessonVersion) => {
+    if (!open || reason.trim().length < 3) return; setError(''); setOk('');
+    try { setVers(await api('POST', `/studio/lessons/${encodeURIComponent(open)}/rollback`, { versionId: v.id, reason: reason.trim() })); setReason(''); setOk('Earlier version is live again.'); await load(); } catch (e) { setError((e as Error).message); }
+  };
+  return (
+    <Section title="⏪ Lesson history and rollback">
+      <Notice error={error} ok={ok} />
+      {lessons.length === 0 ? <p>No lessons have been published yet.</p> : (
+        <ul className="stack">
+          {lessons.map((l) => (
+            <li key={l.id} className="panel-soft" data-testid="hist-row">
+              <strong>{l.title}</strong> <small>({l.track}, {l.versions} version{l.versions === 1 ? '' : 's'}, live since {when(l.publishedAt)})</small>{' '}
+              <button className="ghost small" onClick={() => void (open === l.id ? setOpen(null) : show(l.id))}>{open === l.id ? 'Hide' : 'History'}</button>
+              {open === l.id && (
+                <div style={{ marginTop: 8 }}>
+                  <label>Why put an earlier version back?<input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} data-testid="hist-reason" /></label>
+                  <ul>
+                    {vers.map((v) => (
+                      <li key={v.id}>{when(v.publishedAt)} by {v.publishedBy ?? 'unknown'}: {v.title}{v.note ? ` (${v.note})` : ''}{' '}
+                        {v.isCurrent ? <strong>live now</strong> : <button className="ghost small" disabled={reason.trim().length < 3} onClick={() => void back(v)}>Put this one live</button>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}

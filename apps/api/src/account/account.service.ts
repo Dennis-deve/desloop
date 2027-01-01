@@ -146,6 +146,11 @@ export class AccountService {
     await c.query(`update users set email = null, username = $2, display_name = 'Deleted account', password_hash = $3,
                     status = 'disabled', deleted_at = now(), referred_by = null where id = $1 and role <> 'platform_admin'`, [id, dead.toLowerCase(), junk]);
     await c.query('update refresh_tokens set revoked_at = now() where user_id = $1 and revoked_at is null', [id]);
+    // Contact details: the phone number, any pending code, and every message still waiting to be sent.
+    await c.query(`update users set phone = null, phone_verified_at = null where id = $1 and role <> 'platform_admin'`, [id]);
+    await c.query('delete from phone_codes where user_id = $1', [id]);
+    await c.query(`update notify_prefs set phone = null, marketing_email = false, email = false, sms = false where user_id = $1`, [id]);
+    await c.query(`delete from outbox where user_id = $1 and sent_at is null`, [id]);
     await c.query(`update social_posts set body = '[deleted]', status = 'removed' where author_id = $1`, [id]);
     await c.query(`update lesson_progress set deleted = true where student_id = $1`, [id]);
     await c.query(`update quiz_attempts set deleted = true, answers = '[]'::jsonb where student_id = $1`, [id]);

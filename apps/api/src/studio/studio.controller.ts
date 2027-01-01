@@ -3,7 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AuthUser } from '../auth/auth.types';
 import { CurrentUser, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
-import { GenerateDto, generateSchema, RejectDto, rejectSchema, SaveDto, saveSchema } from './studio.schemas';
+import { rollbackSchema, GenerateDto, generateSchema, RejectDto, rejectSchema, SaveDto, saveSchema } from './studio.schemas';
 import { StudioService } from './studio.service';
 
 @Roles('platform_admin')
@@ -42,6 +42,22 @@ export class StudioController {
   @Post('drafts/:id/submit')
   submit(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Ip() ip: string) {
     return this.studio.submit(u.id, id, ip);
+  }
+
+  @Get('lessons')
+  lessons() {
+    return this.studio.publishedLessons();
+  }
+
+  @Get('lessons/:id/versions')
+  versions(@Param('id') id: string) {
+    return this.studio.lessonVersions(id);
+  }
+
+  @HttpCode(200)
+  @Post('lessons/:id/rollback')
+  rollback(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(rollbackSchema)) dto: { versionId: number; reason: string }, @Ip() ip: string) {
+    return this.studio.rollback(u.id, id, dto.versionId, dto.reason, ip);
   }
 
   @HttpCode(200)

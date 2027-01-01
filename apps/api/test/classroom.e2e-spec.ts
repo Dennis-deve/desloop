@@ -11,7 +11,7 @@ describe('classroom: homework, messages, insights, reports', () => {
 
   async function setup() {
     const admin = await register('admin@school.test', 'school_admin'); const teacher = await register('teacher@school.test', 'teacher');
-    const school = (await call('POST', '/schools', admin, { name: 'Sunrise Academy' })).body;
+    const school = (await call('POST', '/schools', admin, { name: 'Sunrise Academy' })).body; await t.db.query("update schools set status = 'approved'");
     await call('POST', `/schools/${school.id}/teachers`, admin, { email: 'teacher@school.test' });
     const cls = (await call('POST', '/classes', teacher, { schoolId: school.id, name: 'Basic 6' })).body;
     const parent = await registerParent(t.baseUrl, 'parent@example.com');

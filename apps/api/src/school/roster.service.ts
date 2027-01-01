@@ -3,6 +3,7 @@ import { randomInt } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { hashPassword } from '../common/password';
 import { DatabaseService, Queryable } from '../db/database.service';
+import { SchoolApprovalService } from '../governance/school-approval.service';
 
 const PW = 'abcdefghjkmnpqrstuvwxyz23456789';
 const pw = () => Array.from({ length: 8 }, () => PW[randomInt(PW.length)]).join('');
@@ -30,6 +31,7 @@ export class RosterService {
     const cls = await this.allowed(this.db, userId, role, classId);
     const hashes = await Promise.all(rows.map(() => { const p = pw(); return hashPassword(p).then((h) => ({ p, h })); }));
     return this.db.tx(async (c) => {
+      await SchoolApprovalService.assertCanEnrol(c, cls.school_id, rows.length);
       const out: { displayName: string; username: string; password: string; claimCode: string; ageBand: string }[] = [];
       for (let i = 0; i < rows.length; i++) {
         let id = '', username = '', code = '';

@@ -10,7 +10,7 @@ describe('school-created pupil accounts', () => {
 
   it('needs the consent confirmation, then makes working logins; the parent can claim one', async () => {
     const admin = await register('a@school.test', 'school_admin'); const teacher = await register('t@school.test', 'teacher');
-    const school = (await call('POST', '/schools', admin, { name: 'Sunrise Academy' })).body;
+    const school = (await call('POST', '/schools', admin, { name: 'Sunrise Academy' })).body; await t.db.query("update schools set status = 'approved'");
     await call('POST', `/schools/${school.id}/teachers`, admin, { email: 't@school.test' });
     const cls = (await call('POST', '/classes', teacher, { schoolId: school.id, name: 'Basic 3' })).body;
     const students = [{ displayName: 'Kofi Mensah', ageBand: '7-12' }, { displayName: 'Ama Owusu', ageBand: '7-12' }];
