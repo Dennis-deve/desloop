@@ -396,3 +396,65 @@ export function LessonHistory() {
     </Section>
   );
 }
+
+interface WPlay { what: string; why: string[]; fix: string[]; where: string }
+interface WFinding { key: string; area: string; severity: 'critical' | 'warning' | 'info'; title: string; evidence: Record<string, unknown>; status: 'open' | 'snoozed'; lastSeen: string; firstSeen: string; occurrences: number; snoozedUntil: string | null; explanation: { text?: string } | null; playbook: WPlay }
+interface WOverview { status: 'ok' | 'warning' | 'critical'; critical: number; warning: number; info: number; lastRun: string | null; settings: { emailAlerts: boolean }; aiConfigured: boolean; findings: WFinding[]; recentlyFixed: { key: string; title: string; resolvedAt: string }[] }
+
+const SEV: Record<string, string> = { critical: '🔴 Needs action now', warning: '🟠 Should be fixed soon', info: '🔵 Good to know' };
+
+/** AI Watch: looks over the whole app every few minutes, says what is wrong and how to fix it. It only advises; it never changes anything. */
+export function Watch() {
+  const [o, setO] = useState<WOverview | null>(null); const [error, setError] = useState(''); const [ok, setOk] = useState('');
+  const [busy, setBusy] = useState(''); const [q, setQ] = useState(''); const [answer, setAnswer] = useState('');
+  const load = useCallback(async () => { try { const x = await api<WOverview>('GET', '/admin/watch'); setO(x); setError(''); window.dispatchEvent(new CustomEvent('watch-count', { detail: x.critical + x.warning })); } catch (e) { setError((e as Error).message); } }, []);
+  useEffect(() => { void load(); const t = setInterval(() => void load(), 60000); return () => clearInterval(t); }, [load]);
+  const act = async (label: string, fn: () => Promise<unknown>, done = '') => { setBusy(label); setError(''); setOk(''); try { await fn(); if (done) setOk(done); await load(); } catch (e) { setError((e as Error).message); await load(); } finally { setBusy(''); } };
+  const k = (key: string) => encodeURIComponent(key);
+  const headline = !o ? '' : o.status === 'ok' ? '🟢 All clear. Nothing needs your attention.' : o.status === 'warning' ? `🟠 ${o.warning} thing${o.warning === 1 ? '' : 's'} to fix soon.` : `🔴 ${o.critical} problem${o.critical === 1 ? " needs" : "s need"} action now.`;
+  return (
+    <Section title="🛰 AI Watch">
+      <Notice error={error} ok={ok} />
+      {o && (
+        <div data-testid="watch">
+          <p style={{ marginTop: 0 }}><strong data-testid="watch-status">{headline}</strong><br />
+            <small>Checked {when(o.lastRun)}. It looks again every 5 minutes. It only tells you what is wrong and how to fix it. It never changes anything itself.</small></p>
+          <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button onClick={() => void act('run', () => api('POST', '/admin/watch/run'), 'Checked just now.')} disabled={!!busy} data-testid="watch-run">{busy === 'run' ? 'Checking…' : 'Check now'}</button>
+            <label className="row" style={{ gap: 6, alignItems: 'center' }}>
+              <input type="checkbox" checked={o.settings.emailAlerts} onChange={(e) => void act('set', () => api('PUT', '/admin/watch/settings', { emailAlerts: e.target.checked }))} data-testid="watch-email" />
+              Email the admins when something critical appears
+            </label>
+          </div>
+          {o.findings.length === 0 && <p>Nothing open.</p>}
+          {o.findings.map((f) => (
+            <details key={f.key} className="card" open={f.severity === 'critical' && f.status === 'open'} style={{ margin: '12px 0', padding: 12 }} data-testid={`watch-finding-${f.key}`}>
+              <summary><strong>{f.title}</strong> <small>{SEV[f.severity]} · {f.area}{f.occurrences > 1 ? ` · seen ${f.occurrences} times` : ''}{f.status === 'snoozed' ? ` · snoozed until ${when(f.snoozedUntil)}` : ''}</small></summary>
+              <p><strong>What is happening.</strong> {f.playbook.what}</p>
+              {f.playbook.why.length > 0 && (<><strong>Likely reasons</strong><ul>{f.playbook.why.map((w, i) => <li key={i}>{w}</li>)}</ul></>)}
+              <strong>How to fix it</strong>
+              <ol>{f.playbook.fix.map((s, i) => <li key={i}>{s}</li>)}</ol>
+              {f.playbook.where && <p><small>Where: {f.playbook.where}</small></p>}
+              {f.explanation?.text && <div className="card" style={{ padding: 10 }} data-testid="watch-explanation"><strong>AI's view</strong><p style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0' }}>{f.explanation.text}</p></div>}
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                {o.aiConfigured && <button className="ghost" disabled={!!busy} onClick={() => void act(`x${f.key}`, () => api('POST', `/admin/watch/findings/${k(f.key)}/explain`))}>{busy === `x${f.key}` ? 'Thinking…' : f.explanation ? 'Explain again with AI' : 'Explain with AI'}</button>}
+                {f.status === 'open'
+                  ? <button className="ghost" disabled={!!busy} onClick={() => void act('s', () => api('POST', `/admin/watch/findings/${k(f.key)}/snooze`, { hours: 24 }), 'Hidden for 24 hours.')} data-testid="watch-snooze">Snooze 24 hours</button>
+                  : <button className="ghost" disabled={!!busy} onClick={() => void act('r', () => api('POST', `/admin/watch/findings/${k(f.key)}/reopen`))}>Show again</button>}
+              </div>
+            </details>
+          ))}
+          {o.recentlyFixed.length > 0 && (<><h3>Recently fixed</h3><ul>{o.recentlyFixed.map((r) => <li key={r.key}>✅ {r.title} <small>({when(r.resolvedAt)})</small></li>)}</ul></>)}
+          <h3>Ask the watcher</h3>
+          {o.aiConfigured ? (
+            <form onSubmit={(e) => { e.preventDefault(); void act('ask', async () => { const r = await api<{ text: string }>('POST', '/admin/watch/ask', { question: q }); setAnswer(r.text); }); }}>
+              <label>Your question<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="For example: why are parents not getting emails?" maxLength={600} data-testid="watch-question" /></label>
+              <button disabled={!!busy || q.trim().length < 3} data-testid="watch-ask">{busy === 'ask' ? 'Thinking…' : 'Ask'}</button>
+              {answer && <p style={{ whiteSpace: 'pre-wrap' }} data-testid="watch-answer">{answer}</p>}
+            </form>
+          ) : <p>Connect the AI service to ask questions. The checks and fix steps above work without it.</p>}
+        </div>
+      )}
+    </Section>
+  );
+}

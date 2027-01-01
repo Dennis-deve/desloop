@@ -501,3 +501,4 @@ body.kid.app-on .install-arrow { bottom: calc(104px + env(safe-area-inset-bottom
 .admin-tab { min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line, rgba(0,0,0,.15)); background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .admin-tab.on { background: var(--brand, #4f46e5); border-color: var(--brand, #4f46e5); color: #fff; }
 @media (max-width: 640px) { .admin-menu { flex-wrap: nowrap; overflow-x: auto; } .admin-tab { white-space: nowrap; } }
+.admin-badge { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: #dc2626; color: #fff; font-size: .75rem; line-height: 18px; text-align: center; }

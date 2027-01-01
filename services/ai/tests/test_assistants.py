@@ -32,3 +32,10 @@ def test_report_comment_prompt_stays_on_the_numbers():
     from app.assistants import PROMPTS
     p = PROMPTS["report_comment"]
     assert "Use only the numbers given" in p and "do not compare the child with others" in p
+
+
+def test_watch_assistants_exist_and_only_advise():
+    from app.assistants import PROMPTS
+    for k in ("watch_diagnose", "watch_ask"):
+        assert k in PROMPTS and "advise" in PROMPTS[k]
+    assert "Never invent" in PROMPTS["watch_diagnose"] and "How to fix it:" in PROMPTS["watch_diagnose"]

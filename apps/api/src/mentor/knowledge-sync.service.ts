@@ -26,6 +26,8 @@ export class KnowledgeSyncService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(KnowledgeSyncService.name);
   private timer?: NodeJS.Timeout;
   private lastHash = '';
+  /** What the last attempt did, so the admin Watch can tell when lessons are not reaching the AI. */
+  readonly state: { lastOkAt: Date | null; lastError: string | null; lastErrorAt: Date | null } = { lastOkAt: null, lastError: null, lastErrorAt: null };
   fetcher: typeof fetch = (...a) => fetch(...a);
   constructor(private readonly content: ContentService, private readonly approved: ApprovedAnswersService, @Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
 
@@ -39,6 +41,17 @@ export class KnowledgeSyncService implements OnModuleInit, OnModuleDestroy {
 
   /** Returns true when something was sent. Skips quietly when nothing changed or the AI service is not set. */
   async sync(): Promise<boolean> {
+    try {
+      const sent = await this.push();
+      this.state.lastOkAt = new Date(); this.state.lastError = null;
+      return sent;
+    } catch (e) {
+      this.state.lastError = (e as Error).message; this.state.lastErrorAt = new Date();
+      throw e;
+    }
+  }
+
+  private async push(): Promise<boolean> {
     if (!this.cfg.aiServiceUrl) return false;
     const docs = [
       ...this.content.all().map((l) => ({ id: l.id, title: l.title.slice(0, 120), text: lessonText(l).slice(0, 4000) })),
