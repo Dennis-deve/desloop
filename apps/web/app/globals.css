@@ -495,3 +495,9 @@ body.kid.app-on .install-arrow { bottom: calc(104px + env(safe-area-inset-bottom
   .chip:hover { transform: translateY(-2px); }
 }
 @keyframes shimmer { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+
+/* Admin menu: a row of section buttons that stays at the top while scrolling. */
+.admin-menu { position: sticky; top: 0; z-index: 20; display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 0; margin: 0 0 12px; background: var(--bg, #fff); border-bottom: 1px solid var(--line, rgba(0,0,0,.12)); }
+.admin-tab { min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line, rgba(0,0,0,.15)); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.admin-tab.on { background: var(--brand, #4f46e5); border-color: var(--brand, #4f46e5); color: #fff; }
+@media (max-width: 640px) { .admin-menu { flex-wrap: nowrap; overflow-x: auto; } .admin-tab { white-space: nowrap; } }

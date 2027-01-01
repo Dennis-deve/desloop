@@ -9,7 +9,7 @@ await page.goto('http://localhost:3000/signin');
 await page.fill('input[autocomplete=username]', email);
 await page.fill('input[type=password]', 'correct-horse-battery');
 await page.click('button:has-text("Sign in")'); await page.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 20000 });
-await page.goto('http://localhost:3000/admin');
+await page.goto('http://localhost:3000/admin#content');
 await page.waitForSelector('text=Course builder');
 check(true, 'the Course builder shows in the studio');
 await page.click('button:has-text("Web start two")');

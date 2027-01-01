@@ -22,7 +22,7 @@ await fetch(`${API}/auth/register`, { method: 'POST', headers: { 'content-type':
 execSync(`psql -h 127.0.0.1 -p 5433 -U postgres -d desloop_e2e -c "update users set role='platform_admin' where lower(email)='${email}'"`, { env: { ...process.env, PGPASSWORD: 'postgres' } });
 await p.goto('http://localhost:3000/signin'); await p.fill('input[autocomplete=username]', email); await p.fill('input[type=password]', pw);
 await Promise.all([p.waitForURL((u) => !u.pathname.startsWith('/signin')), p.click('button:has-text("Sign in")')]);
-await p.goto('http://localhost:3000/admin'); await p.waitForSelector('[data-testid=wl-table]');
+await p.goto('http://localhost:3000/admin#people'); await p.waitForSelector('[data-testid=wl-table]');
 console.log('stats:', await p.locator('[data-testid=wl-stats]').innerText());
 await p.selectOption('[data-testid=wl-kind]', 'team'); await p.waitForTimeout(600); console.log('team rows:', await p.locator('[data-testid=wl-table] tbody tr').count());
 await p.locator('[data-testid=wl-table] select[aria-label^="Stage"]').first().selectOption('interview'); await p.waitForTimeout(500);

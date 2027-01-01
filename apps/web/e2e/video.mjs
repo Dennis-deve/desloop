@@ -14,7 +14,7 @@ for (const voiced of [false, true]) {
   await p.route('**/assist/video/speak', (r) => voiced ? r.fulfill({ status: 200, contentType: 'audio/wav', body: wav }) : r.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"off"}' }));
   await p.goto('http://localhost:3000/signin'); await p.fill('input[autocomplete=username]', email); await p.fill('input[type=password]', pw);
   await Promise.all([p.waitForURL((u) => !u.pathname.startsWith('/signin')), p.click('button:has-text("Sign in")')]);
-  await p.goto('http://localhost:3000/admin'); await p.waitForSelector('[data-testid=video-text]');
+  await p.goto('http://localhost:3000/admin#content'); await p.waitForSelector('[data-testid=video-text]');
   await p.fill('input >> nth=-1', '').catch(() => {});
   const box = p.locator('[data-testid=video-go]').locator('xpath=ancestor::*[contains(@class,"card") or self::section][1]');
   await box.locator('input').first().fill('How GPS works'); await p.fill('[data-testid=video-text]', 'GPS uses satellites to find your place on a map. It is used by taxis and farmers.');
