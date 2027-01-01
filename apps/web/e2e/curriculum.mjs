@@ -11,7 +11,7 @@ await pub.screenshot({ path: '/tmp/curriculum.png', fullPage: false });
 const c = await b.newContext(); const a = await c.newPage(); await a.goto('http://localhost:3000/signin');
 await a.fill('input[autocomplete=username]', 'boss@example.com'); await a.fill('input[type=password]', 'Passw0rd!long1');
 await Promise.all([a.waitForURL((u) => !u.pathname.startsWith('/signin')), a.click('button:has-text("Sign in")')]);
-await a.goto('http://localhost:3000/admin'); await a.waitForSelector('[data-testid=cur-pick]');
+await a.goto('http://localhost:3000/admin#content'); await a.waitForSelector('[data-testid=cur-pick]');
 await a.selectOption('[data-testid=cur-pick]', 'cat-visual-logic');
 const t = await a.inputValue('[data-testid=cur-text]'); console.log('prompt filled:', t.includes('WEEKLY PLAN'), t.length);
 await a.fill('[data-testid=cur-text]', t + '\nUse cedi prices in every example.'); await a.click('[data-testid=cur-save]'); await a.waitForSelector('text=Saved. Your version');

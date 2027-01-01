@@ -16,10 +16,19 @@ interface Row { id: string; title: string; track: string; status: string; origin
 interface Mod { key: string; name: string; group: string; description: string; built: boolean; core?: boolean; enabled: boolean; phase: number }
 interface Draft { id: string; status: string; origin: string; reviewNote: string | null; content: Lesson & { id: string; order: number } }
 
+const TABS = [
+  ['overview', 'Overview'], ['people', 'People'], ['schools', 'Schools and exams'], ['messages', 'Messages'],
+  ['content', 'Lessons and AI'], ['founder', 'Money and founder'], ['audit', 'Audit log'],
+] as const;
+type TabKey = (typeof TABS)[number][0];
+
 const STATUS: Record<string, string> = { draft: 'Draft', in_review: 'In review', approved: 'Published', rejected: 'Needs changes' };
 
 /** The content studio. Nothing reaches a child until a person approves it here. */
 export function StudioHome({ onSignOut }: { onSignOut: () => void }) {
+  const [tab, setTab] = useState<TabKey>('overview');
+  useEffect(() => { const h = window.location.hash.slice(1); if (TABS.some((t) => t[0] === h)) setTab(h as TabKey); }, []);
+  const pick = (t: TabKey) => { setTab(t); window.history.replaceState(null, '', `#${t}`); window.scrollTo({ top: 0 }); };
   const [rows, setRows] = useState<Row[]>([]);
   const [mods, setMods] = useState<Mod[]>([]);
   const [open, setOpen] = useState<Draft | null>(null);
@@ -56,8 +65,11 @@ export function StudioHome({ onSignOut }: { onSignOut: () => void }) {
     <>
       <Header title="Content studio" name={loadTokens()?.displayName} onSignOut={onSignOut} />
       <Notice error={error} ok={ok} />
+      <nav className="admin-menu" aria-label="Admin sections" data-testid="admin-menu">
+        {TABS.map(([k, label]) => <button key={k} type="button" className={`admin-tab${tab === k ? ' on' : ''}`} aria-current={tab === k ? 'page' : undefined} onClick={() => pick(k)} data-testid={`admin-tab-${k}`}>{label}</button>)}
+      </nav>
 
-      <Section title="🧩 Platform branches">
+      {tab === 'overview' && <Section title="🧩 Platform branches">
         <p style={{ marginTop: 0 }}>Switch a branch on to show it in the app, or off to hide it. Branches that are not built yet are listed so you can see the plan, but cannot be switched on.</p>
         {['Learning', 'People', 'Labs', 'Growth'].map((g) => (
           <div key={g}>
@@ -79,24 +91,19 @@ export function StudioHome({ onSignOut }: { onSignOut: () => void }) {
             </ul>
           </div>
         ))}
-      </Section>
+      </Section>}
 
-      <PlatformHealth />
-      <UserDirectory />
-      <SchoolApprovals />
-      <DeletionQueue />
+      {tab === 'overview' && <PlatformHealth />}
+      {tab === 'people' && (<><UserDirectory /><DeletionQueue /><WaitlistAdmin /></>)}
+      {tab === 'schools' && (<><SchoolApprovals /><ExamAdmin /></>)}
+      {tab === 'messages' && (<><Announcements /><Campaigns /></>)}
+      {tab === 'founder' && (<><ChiefOfStaff /><BillingAndExports /><DataCleanup /></>)}
+      {tab === 'audit' && <AuditViewer />}
+      {tab === 'content' && (<>
       <AiUsage />
-      <Announcements />
-      <WaitlistAdmin />
-      <Campaigns />
-      <ChiefOfStaff />
       <VideoScript />
-      <BillingAndExports />
-      <ExamAdmin />
       <ReviewPanel />
       <LessonHistory />
-      <DataCleanup />
-      <AuditViewer />
       <CourseBuilder onOpenDraft={(id) => { void openDraft(id); window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }} />
 
       <Section title="✨ Draft a lesson with AI">
@@ -154,6 +161,7 @@ export function StudioHome({ onSignOut }: { onSignOut: () => void }) {
           )}
         </Section>
       )}
+      </>)}
     </>
   );
 }

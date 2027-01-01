@@ -21,14 +21,14 @@ await k.waitForSelector('[data-testid=del-status]'); console.log('user sees requ
 // 2. The head teacher sees the waiting notice
 const h = await login(headEmail); await h.waitForSelector('[data-testid=school-pending]', { timeout: 20000 }); console.log('school sees waiting notice: 1');
 // 3. Admin works the queues
-const a = await login(adminEmail); await a.goto(`${WEB}/admin`); await a.waitForSelector('[data-testid=del-row]', { timeout: 20000 });
+const a = await login(adminEmail); await a.goto(`${WEB}/admin#people`); await a.waitForSelector('[data-testid=del-row]', { timeout: 20000 });
 await a.locator('[data-testid=del-row]', { hasText: `Kojo ${s}` }).locator('button:has-text("Approve")').click(); await a.waitForSelector('text=Approved. It will be erased in 7 days');
 console.log('deletion approved:', psql(`select d.status from deletion_requests d join users u on u.id=d.user_id where u.email='${kojoEmail}'`));
-await a.selectOption('[data-testid=school-filter]', 'pending'); await a.waitForSelector('[data-testid=school-row]');
+await a.click('[data-testid=admin-tab-schools]'); await a.selectOption('[data-testid=school-filter]', 'pending'); await a.waitForSelector('[data-testid=school-row]');
 await a.locator('[data-testid=school-row]', { hasText: `Sunrise ${s}` }).locator('input[type=number]').fill('40');
 await a.locator('[data-testid=school-row]', { hasText: `Sunrise ${s}` }).locator('[data-testid=school-approve]').click(); await a.waitForSelector('text=School approved');
 console.log('school:', psql(`select status||' '||seat_limit from schools where name='Sunrise ${s}'`));
-await a.waitForSelector('[data-testid=ai-today]'); await a.fill('[data-testid=ai-childDaily]', '5'); await a.click('[data-testid=ai-save]'); await a.waitForSelector('text=Saved.');
+await a.click('[data-testid=admin-tab-content]'); await a.waitForSelector('[data-testid=ai-today]'); await a.fill('[data-testid=ai-childDaily]', '5'); await a.click('[data-testid=ai-save]'); await a.waitForSelector('text=Saved.');
 console.log('ai limits:', psql(`select value->>'childDaily' from platform_settings where key='ai_limits'`));
 await a.click('[data-testid=ai-kill]'); a.once('dialog', (d) => d.accept());
 await a.locator('[data-testid=ai-today]').scrollIntoViewIfNeeded(); await a.screenshot({ path: '/tmp/governance.png' });

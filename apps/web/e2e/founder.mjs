@@ -7,7 +7,7 @@ const page = await (await browser.newContext()).newPage();
 await page.goto('http://localhost:3000/signin');
 await page.fill('input[autocomplete=username]', process.argv[2]); await page.fill('input[type=password]', 'correct-horse-battery');
 await page.click('button:has-text("Sign in")'); await page.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 20000 });
-await page.goto('http://localhost:3000/admin');
+await page.goto('http://localhost:3000/admin#founder');
 await page.waitForSelector('[data-testid=make-brief]');
 await page.click('[data-testid=cleanup-look]');
 await page.waitForSelector('[data-testid=cleanup]');

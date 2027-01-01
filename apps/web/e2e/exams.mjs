@@ -6,7 +6,7 @@ async function login(email) { const c = await b.newContext(); const p = await c.
   await p.fill('input[autocomplete=username]', email); await p.fill('input[type=password]', 'Str0ng!Passw0rd#1');
   await Promise.all([p.waitForURL((u) => !u.pathname.startsWith('/signin')), p.click('button:has-text("Sign in")')]); return p; }
 const a = await login('boss@example.com');
-await a.goto('http://localhost:3000/admin'); await a.waitForSelector('[data-testid=exam-admin-load]');
+await a.goto('http://localhost:3000/admin#schools'); await a.waitForSelector('[data-testid=exam-admin-load]');
 await a.fill('[data-testid=ex-id]', 'web-basics'); await a.fill('[data-testid=ex-title]', 'Web basics exam');
 const qn = a.locator('input[type=number]').filter({ hasNot: a.locator('x') });
 await a.locator('text=Questions').locator('input').first().fill('3');

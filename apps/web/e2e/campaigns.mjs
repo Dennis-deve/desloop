@@ -10,7 +10,7 @@ execSync(`psql -h 127.0.0.1 -p 5433 -U postgres desloop_e2e -c "update users set
 const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1200, height: 1000 } })).newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(e.message));
 await p.goto(`${WEB}/signin`); await p.fill('input[autocomplete=username]', adminEmail); await p.fill('input[type=password]', 'Sup3r-secret-pass!'); await p.click('button:has-text("Sign in")');
-await p.waitForURL(/admin|learn|parent/, { timeout: 15000 }); await p.goto(`${WEB}/admin`);
+await p.waitForURL(/admin|learn|parent/, { timeout: 15000 }); await p.goto(`${WEB}/admin#messages`);
 await p.waitForSelector('[data-testid=camp-audience]', { timeout: 20000 });
 console.log('audiences:', await p.locator('[data-testid=camp-audience] option').evaluateAll((o) => o.map((x) => x.textContent)));
 await p.fill('[data-testid=camp-subject]', 'Hello from desloop'); await p.fill('[data-testid=camp-body]', 'Hi {{name}}, we are opening soon. Thank you for waiting.');
