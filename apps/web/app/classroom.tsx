@@ -1,4 +1,5 @@
 'use client';
+import { parseRoster } from '../lib/roster-csv';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { printInvoice } from './founder-tools';
@@ -174,25 +175,32 @@ export function SchoolInvoices() {
 /** Creates logins for a whole class at once. The school confirms it holds the parents' consent; logins are shown once. */
 function Pupils({ classId, fail }: { classId: string; fail: (e: unknown) => void }) {
   const [text, setText] = useState('');
-  const [band, setBand] = useState<'7-12' | '13-17'>('7-12');
+  const [band, setBand] = useState<'7-12' | '13-17' | ''>('7-12');
   const [yes, setYes] = useState(false);
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<any | null>(null);
-  const names = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const parsed = parseRoster(text, band || null);
+  const names = parsed.ok;
+  async function file(f: File | undefined) { if (f) setText(await f.text()); }
   async function go() {
     setBusy(true);
-    try { setMade(await api('POST', `/classes/${classId}/students/bulk`, { schoolHoldsParentConsent: true, students: names.map((displayName) => ({ displayName, ageBand: band })) })); setText(''); } catch (e) { fail(e); } finally { setBusy(false); }
+    try { setMade(await api('POST', `/classes/${classId}/students/bulk`, { schoolHoldsParentConsent: true, students: names.map((r) => ({ displayName: r.displayName, ageBand: r.ageBand })) })); setText(''); } catch (e) { fail(e); } finally { setBusy(false); }
   }
   function sheet() {
     printHtml('Pupil logins', `<h1>${esc(made.className)}: pupil logins</h1><p>Sign in at ${esc(location.origin)}. Parents: enter the family code in your parent account to see your child's progress. Keep this sheet safe.</p><table border="1" cellpadding="8" style="border-collapse:collapse;width:100%"><tr><th>Name</th><th>Username</th><th>Password</th><th>Parent code</th></tr>${made.students.map((s: any) => `<tr><td>${esc(s.displayName)}</td><td>${esc(s.username)}</td><td>${esc(s.password)}</td><td>${esc(s.claimCode)}</td></tr>`).join('')}</table>`);
   }
   return (
     <div data-testid="pupils">
-      <p className="note">Type one pupil per line. The school makes the logins; parents can later link to their child with the parent code.</p>
+      <p className="note">Upload a spreadsheet saved as CSV (columns: Name, Age) or type one pupil per line. Up to 200 at a time. The school makes the logins; parents can later link to their child with the parent code.</p>
+      <label>Spreadsheet (.csv)<input type="file" accept=".csv,text/csv,text/plain" onChange={(e) => void file(e.target.files?.[0])} data-testid="pupil-file" /></label>
       <textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Kofi Mensah\nAma Owusu'} data-testid="pupil-names" style={{ width: '100%' }} />
-      <select value={band} onChange={(e) => setBand(e.target.value as any)}><option value="7-12">Ages 7 to 12</option><option value="13-17">Ages 13 to 17</option></select>
+      <label>Age when the list has none <select value={band} onChange={(e) => setBand(e.target.value as any)} data-testid="pupil-band"><option value="7-12">Ages 7 to 12</option><option value="13-17">Ages 13 to 17</option><option value="">No default</option></select></label>
+      {parsed.rows.length > 0 && <div data-testid="pupil-preview">
+        <p><b>{names.length}</b> ready{parsed.problems.length > 0 && <>, <b style={{ color: '#b91c1c' }}>{parsed.problems.length}</b> to fix</>}.</p>
+        {parsed.problems.length > 0 && <ul role="alert">{parsed.problems.slice(0, 10).map((r) => <li key={r.line}>Line {r.line}{r.displayName ? ` (${r.displayName})` : ''}: {r.problem}</li>)}{parsed.problems.length > 10 && <li>…and {parsed.problems.length - 10} more.</li>}</ul>}
+      </div>}
       <label style={{ display: 'block', margin: '8px 0' }}><input type="checkbox" checked={yes} onChange={(e) => setYes(e.target.checked)} data-testid="pupil-consent" /> I confirm this school holds the parents&apos; or guardians&apos; consent for these pupils to use desloop. This is recorded.</label>
-      <button disabled={!yes || busy || names.length === 0 || names.length > 100} onClick={go} data-testid="pupil-create">{busy ? 'Creating…' : `Create ${names.length || ''} logins`}</button>
+      <button disabled={!yes || busy || names.length === 0 || names.length > 200 || parsed.problems.length > 0} onClick={go} data-testid="pupil-create">{busy ? 'Creating…' : `Create ${names.length || ''} logins`}</button>
       {made && <div data-testid="pupil-logins">
         <h4>Logins (shown only now)</h4>
         <button className="ghost small" onClick={sheet}>Print login sheet</button>
