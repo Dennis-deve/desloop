@@ -2,6 +2,8 @@
 
 What the software does not do for you. Tick each before you switch the matching branch on for real people.
 
+For the order to do things in, use `docs/LAUNCH-DAY.md`.
+
 ## Everyone
 - [ ] Register with the Ghana Data Protection Commission.
 - [x] Privacy policy and terms of use are approved and published at `/privacy` and `/terms`. Set `NEXT_PUBLIC_LEGAL_EMAIL`, `NEXT_PUBLIC_LEGAL_REGISTRATION` and `NEXT_PUBLIC_LEGAL_DPC_NUMBER` so they show on the pages.
