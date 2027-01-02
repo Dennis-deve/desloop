@@ -8,9 +8,9 @@ Nothing here needs code. Never paste a key, password or token into chat, GitHub 
 - [ ] Go to console.groq.com → API keys. **Delete** the key that was pasted in chat (it starts `gsk_aKn3`), then create a new one. Put the new key only into Render → `desloop-ai` → Environment → `AI_PRIMARY_API_KEY` (and `AI_STUDIO_API_KEY` if you use the same provider there).
 - Worked when: `desloop-ai` redeploys and the AI Watch tab shows no "AI service" problem.
 
-## 2. Merge the work (10 minutes)
-- [ ] On GitHub open Pull requests and merge, in any order: attendance (#61), term plans (#62), privacy and backups (#63), and this checklist. Read the privacy wording in #63 first, since it changes your approved legal text.
-- [ ] In Render, redeploy `desloop-api`, `desloop-web` and **`desloop-ai`** (the AI service needs the newest version for AI Watch and the course tools). The API applies the new database tables by itself when it starts.
+## 2. Deploy the latest work (10 minutes)
+- [ ] Check on GitHub that your pull requests are all merged (Pull requests → Closed). Merge any that are still open.
+- [ ] In Render, redeploy `desloop-api`, `desloop-web` and **`desloop-ai`** (the AI service needs the newest version for AI Watch and the course tools). The API applies new database tables by itself when it starts.
 - Worked when: the three services show "Live" and `https://desloop-web.onrender.com` loads.
 
 ## 3. Render settings (30 minutes)
