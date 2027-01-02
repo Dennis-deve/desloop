@@ -1,0 +1,57 @@
+name: backup
+# A daily encrypted copy of the production database, kept 90 days as a private workflow artifact,
+# plus a restore test on every run: the copy is restored into a throwaway database and checked.
+# Needs two repository secrets (Settings -> Secrets and variables -> Actions):
+#   DATABASE_URL       the Neon connection string (use the direct, not pooled, one)
+#   BACKUP_PASSPHRASE  a long random phrase. Keep a copy OUTSIDE GitHub, or the backups cannot be opened.
+on:
+  schedule: [{ cron: '17 2 * * *' }]
+  workflow_dispatch: {}
+permissions: { contents: read }
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: restore-test, POSTGRES_DB: restore_test }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the secrets exist
+        env: { DATABASE_URL: "${{ secrets.DATABASE_URL }}", BACKUP_PASSPHRASE: "${{ secrets.BACKUP_PASSPHRASE }}" }
+        run: |
+          [ -n "$DATABASE_URL" ] && [ -n "$BACKUP_PASSPHRASE" ] || { echo "::error::Add the DATABASE_URL and BACKUP_PASSPHRASE repository secrets (see docs/BACKUP-AND-RESTORE.md)"; exit 1; }
+      - name: Install the Postgres 16 client
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16 >/dev/null
+      - name: Dump and encrypt
+        env: { DATABASE_URL: "${{ secrets.DATABASE_URL }}", BACKUP_PASSPHRASE: "${{ secrets.BACKUP_PASSPHRASE }}" }
+        run: |
+          set -euo pipefail
+          umask 077
+          STAMP=$(date -u +%Y-%m-%dT%H%MZ)
+          pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL" > backup.dump
+          test "$(stat -c %s backup.dump)" -gt 1000
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 -o "desloop-$STAMP.dump.gpg" backup.dump
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          ls -l
+      - name: Restore test (decrypt, restore into a throwaway database, count rows)
+        env: { BACKUP_PASSPHRASE: "${{ secrets.BACKUP_PASSPHRASE }}", PGPASSWORD: restore-test }
+        run: |
+          set -euo pipefail
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" -d -o restored.dump "desloop-$STAMP.dump.gpg"
+          pg_restore --no-owner --no-privileges -h localhost -U postgres -d restore_test restored.dump
+          USERS=$(psql -h localhost -U postgres -d restore_test -tAc "select count(*) from users")
+          MIGS=$(psql -h localhost -U postgres -d restore_test -tAc "select count(*) from pg_tables where schemaname = 'public'")
+          echo "Restored OK: $USERS users, $MIGS tables"
+          test "$MIGS" -gt 20
+          rm -f restored.dump backup.dump
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desloop-db-${{ env.STAMP }}
+          path: desloop-*.dump.gpg
+          retention-days: 90
+          if-no-files-found: error

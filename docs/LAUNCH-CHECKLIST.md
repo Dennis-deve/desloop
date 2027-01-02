@@ -5,7 +5,9 @@ What the software does not do for you. Tick each before you switch the matching 
 ## Everyone
 - [ ] Register with the Ghana Data Protection Commission.
 - [x] Privacy policy and terms of use are approved and published at `/privacy` and `/terms`. Set `NEXT_PUBLIC_LEGAL_EMAIL`, `NEXT_PUBLIC_LEGAL_REGISTRATION` and `NEXT_PUBLIC_LEGAL_DPC_NUMBER` so they show on the pages.
-- [ ] Production secrets set (`JWT_SECRET`, database URL, Paystack live keys). Backups tested.
+- [ ] Production secrets set (`JWT_SECRET`, database URL, Paystack live keys).
+- [ ] Backups: add the `DATABASE_URL` and `BACKUP_PASSPHRASE` GitHub secrets, run the backup workflow once, and keep the passphrase outside GitHub (`docs/BACKUP-AND-RESTORE.md`). Practise one restore before launch.
+- [ ] Privacy policy (`docs/legal/PRIVACY-POLICY.md` and /privacy) reviewed by you or a lawyer after the January 2027 update.
 - [ ] A person has reviewed the self-harm and contact word lists for the languages your users speak.
 - [ ] Run the stack on real infrastructure. Docker, Caddy, Kubernetes, Railway and Netlify configs have not been run by me.
 
