@@ -1,0 +1,30 @@
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const API = 'http://localhost:3001', WEB = 'http://localhost:3000', PW = 'Sup3r-secret-pass!';
+const s = Date.now(); const j = (path, token, body) => fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) }).then((r) => r.json());
+const reg = (role, n) => j('/auth/register', null, { email: `${role}${s}@example.com`, username: `${n}${s.toString(36)}`, phone: '02' + String(s + n.length).slice(-8), password: PW, displayName: role, role });
+const admin = (await reg('school_admin', 'ad')).accessToken; const teacher = (await reg('teacher', 'te')).accessToken;
+const school = await j('/schools', admin, { name: 'CSV Academy' });
+execSync(`psql -h 127.0.0.1 -p 5433 -U postgres desloop_e2e -c "update schools set status='approved' where id='${school.id}'"`, { stdio: 'ignore' });
+await j(`/schools/${school.id}/teachers`, admin, { email: `teacher${s}@example.com` });
+await j('/classes', teacher, { schoolId: school.id, name: 'Basic 4' });
+const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1100, height: 1000 } })).newPage();
+const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+await p.goto(`${WEB}/signin`); await p.fill('input[autocomplete=username]', `teacher${s}@example.com`); await p.fill('input[type=password]', PW); await p.click('button:has-text("Sign in")');
+await p.waitForSelector('[data-testid="open-class-Basic 4"]', { timeout: 20000 }); await p.click('[data-testid="open-class-Basic 4"]');
+// make pupils through the API first
+const teacherTok = teacher; const cls = (await fetch(API + '/classes', { headers: { authorization: 'Bearer ' + teacherTok } }).then((r) => r.json()));
+const cid = (cls.classes ?? cls)[0].id;
+await j('/classes/' + cid + '/students/bulk', teacherTok, { schoolHoldsParentConsent: true, students: [{ displayName: 'Kofi Mensah', ageBand: '7-12' }, { displayName: 'Ama Owusu', ageBand: '7-12' }] });
+await p.reload(); await p.waitForSelector('[data-testid="open-class-Basic 4"]'); await p.click('[data-testid="open-class-Basic 4"]');
+// a small course so there is something to plan
+execSync(`psql -h 127.0.0.1 -p 5433 -U postgres desloop_e2e -c "insert into courses (id, title, position, audience, free) values ('ui-pace', 'UI pace', 2000, 'all', true) on conflict do nothing"`, { stdio: 'ignore' });
+await p.click('[data-testid=ctab-plan]'); await p.waitForSelector('[data-testid=pace-form]');
+console.log('courses:', await p.locator('[data-testid=pace-course] option').allInnerTexts());
+await p.click('[data-testid=pace-save]'); await p.waitForSelector('[data-testid=pace-week-1]');
+console.log('week1:', (await p.locator('[data-testid=pace-week-1]').innerText()).replace(/\\s+/g, ' '));
+await p.click('[data-testid=pace-assign-1]'); await p.waitForSelector('text=set as homework');
+console.log('after assign:', (await p.locator('[data-testid=pace-week-1]').innerText()).replace(/\\s+/g, ' '));
+await p.screenshot({ path: '/tmp/pacing.png' }); console.log('errors:', JSON.stringify(errs)); await b.close();

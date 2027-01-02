@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Ip, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Ip, Param, ParseIntPipe, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { AuthUser } from '../auth/auth.types';
@@ -6,6 +6,7 @@ import { CurrentUser, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { RequiresModule } from '../modules/requires-module';
 import { AttendanceService, dayQuery, daysQuery, markSchema } from './attendance.service';
+import { PacingService, planSchema } from './pacing.service';
 import { ClassroomService } from './classroom.service';
 import { RosterService } from './roster.service';
 
@@ -23,7 +24,7 @@ const AI = { default: { limit: 10, ttl: 60_000 } };
 @RequiresModule('schools')
 @Controller()
 export class ClassroomController {
-  constructor(private readonly c: ClassroomService, private readonly r: RosterService, private readonly att: AttendanceService) {}
+  constructor(private readonly c: ClassroomService, private readonly r: RosterService, private readonly att: AttendanceService, private readonly pace: PacingService) {}
   @Roles('teacher', 'school_admin') @HttpCode(201) @Throttle({ default: { limit: 10, ttl: 60_000 } }) @Post('classes/:id/students/bulk')
   bulk(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(roster)) d: any, @Ip() ip: string) { return this.r.bulkCreate(u.id, u.role, id, d.students, ip); }
   @Roles('teacher', 'school_admin') @HttpCode(200) @Throttle({ default: { limit: 20, ttl: 60_000 } }) @Post('classes/:id/students/:sid/reset-password')
@@ -42,6 +43,10 @@ export class ClassroomController {
   @Roles('teacher') @Get('classes/:id/attendance') register(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Query('date', new ZodPipe(dayQuery)) d?: string) { return this.att.register(u.id, id, d); }
   @Roles('teacher') @Put('classes/:id/attendance') markAttendance(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(markSchema)) d: any, @Ip() ip: string) { return this.att.mark(u.id, id, d, ip); }
   @Roles('teacher') @Get('classes/:id/attendance/summary') attendanceSummary(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Query('days', new ZodPipe(daysQuery)) days: number) { return this.att.summary(u.id, id, days); }
+  @Roles('teacher') @Get('classes/:id/pacing') pacing(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.pace.plan(u.id, id); }
+  @Roles('teacher') @Put('classes/:id/pacing') setPacing(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(planSchema)) d: any, @Ip() ip: string) { return this.pace.save(u.id, id, d, ip); }
+  @Roles('teacher') @Delete('classes/:id/pacing') removePacing(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Ip() ip: string) { return this.pace.remove(u.id, id, ip); }
+  @Roles('teacher') @HttpCode(200) @Post('classes/:id/pacing/weeks/:week/assign') assignWeek(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('week', ParseIntPipe) week: number) { return this.pace.assignWeek(u.id, id, week); }
   @Roles('student', 'parent') @Get('me/classroom') mine(@CurrentUser() u: AuthUser) { return this.c.mine(u.id, u.role); }
   @Roles('school_admin') @Get('schools/:id/insights') school(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.c.schoolInsights(u.id, id); }
 }
