@@ -43,4 +43,22 @@ describe('school-created pupil accounts', () => {
     const logs = await t.db.query(`select action from audit_log where action in ('school.students_created','child.claimed')`);
     expect(logs.rows.length).toBe(2);
   });
+
+  it('takes a whole class from a spreadsheet: up to 200 at once, all or nothing', async () => {
+    const admin = await register('a@school.test', 'school_admin'); const teacher = await register('t@school.test', 'teacher');
+    const school = (await call('POST', '/schools', admin, { name: 'Sunrise Academy' })).body; await t.db.query("update schools set status = 'approved'");
+    await call('POST', `/schools/${school.id}/teachers`, admin, { email: 't@school.test' });
+    const cls = (await call('POST', '/classes', teacher, { schoolId: school.id, name: 'Basic 5' })).body;
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ displayName: `Pupil Number${i}`, ageBand: i % 2 ? '13-17' : '7-12' }));
+    expect((await call('POST', `/classes/${cls.id}/students/bulk`, teacher, { students: rows(201), schoolHoldsParentConsent: true })).status).toBe(400);
+    const ok = await call('POST', `/classes/${cls.id}/students/bulk`, teacher, { students: rows(150), schoolHoldsParentConsent: true });
+    expect(ok.status).toBe(201);
+    expect(ok.body.students).toHaveLength(150);
+    expect(new Set(ok.body.students.map((s: any) => s.username)).size).toBe(150);
+    expect((await t.db.query('select count(*)::int n from class_students where class_id = $1', [cls.id])).rows[0].n).toBe(150);
+    await t.db.query('update schools set seat_limit = 160');
+    const over = await call('POST', `/classes/${cls.id}/students/bulk`, teacher, { students: rows(20), schoolHoldsParentConsent: true });
+    expect(over.status).toBe(409);
+    expect((await t.db.query('select count(*)::int n from class_students where class_id = $1', [cls.id])).rows[0].n).toBe(150); // nothing half-made
+  });
 });

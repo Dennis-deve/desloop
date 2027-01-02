@@ -14,7 +14,7 @@ const comment = z.object({ body: z.string().trim().min(1).max(800) }).strict();
 const term = z.string().trim().min(1).max(40).default('Term');
 const roster = z.object({
   schoolHoldsParentConsent: z.literal(true, { errorMap: () => ({ message: 'You must confirm the school holds parental consent' }) }),
-  students: z.array(z.object({ displayName: z.string().trim().min(2).max(60), ageBand: z.enum(['7-12', '13-17']) }).strict()).min(1).max(100),
+  students: z.array(z.object({ displayName: z.string().trim().min(2).max(60), ageBand: z.enum(['7-12', '13-17']) }).strict()).min(1).max(200),
 }).strict();
 const claimBody = z.object({ code: z.string().trim().min(6).max(12) }).strict();
 const AI = { default: { limit: 10, ttl: 60_000 } };
