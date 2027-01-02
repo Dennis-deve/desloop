@@ -15,19 +15,20 @@ function printHtml(title: string, body: string) {
 
 /** Everything a teacher does with one class, in tabs: homework, messages, insights, term reports and the letter for parents. */
 export function ClassroomPanel({ classId, className, code, students }: { classId: string; className: string; code: string; students: Student[] }) {
-  const [tab, setTab] = useState<'homework' | 'messages' | 'insights' | 'reports' | 'pupils' | 'attendance'>('homework');
+  const [tab, setTab] = useState<'homework' | 'messages' | 'insights' | 'reports' | 'pupils' | 'attendance' | 'plan'>('homework');
   const [error, setError] = useState(''); const [ok, setOk] = useState('');
   const fail = (e: unknown) => { setOk(''); setError((e as Error).message); };
   return (
     <section className="card" data-testid="classroom">
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        {(['homework', 'messages', 'insights', 'attendance', 'reports', 'pupils'] as const).map((t) => <button key={t} className={tab === t ? '' : 'ghost'} onClick={() => { setTab(t); setError(''); setOk(''); }} data-testid={`ctab-${t}`}>{{ homework: '📚 Homework', messages: '💬 Messages', insights: '💡 Insights', attendance: '🗓 Attendance', reports: '📝 Reports', pupils: '🧒 Add pupils' }[t]}</button>)}
+        {(['homework', 'plan', 'messages', 'insights', 'attendance', 'reports', 'pupils'] as const).map((t) => <button key={t} className={tab === t ? '' : 'ghost'} onClick={() => { setTab(t); setError(''); setOk(''); }} data-testid={`ctab-${t}`}>{{ homework: '📚 Homework', plan: '🗺 Term plan', messages: '💬 Messages', insights: '💡 Insights', attendance: '🗓 Attendance', reports: '📝 Reports', pupils: '🧒 Add pupils' }[t]}</button>)}
         <button className="ghost" onClick={() => printHtml('Letter to parents', `<h2>${esc(className)} on desloop Academy</h2><p>Dear parent or guardian,</p><p>Our class is using desloop Academy to learn technology skills. If you would like your child to join, sign in to your desloop account, open your child's profile, choose <b>Join a class</b> and enter this code:</p><p style="font-size:32px;letter-spacing:6px"><b>${esc(code)}</b></p><p>Joining is your choice. Your child's teacher will then see their learning progress. You can leave the class at any time.</p>`)}>🖨 Letter for parents</button>
       </div>
       <Notice error={error} ok={ok} />
       {tab === 'homework' && <Homework classId={classId} fail={fail} say={setOk} />}
       {tab === 'messages' && <Messages classId={classId} fail={fail} say={setOk} />}
       {tab === 'insights' && <Insights classId={classId} fail={fail} />}
+      {tab === 'plan' && <Pacing classId={classId} fail={fail} say={setOk} />}
       {tab === 'attendance' && <Attendance classId={classId} fail={fail} say={setOk} />}
       {tab === 'pupils' && <Pupils classId={classId} fail={fail} />}
       {tab === 'reports' && <Reports classId={classId} students={students} fail={fail} say={setOk} />}
@@ -260,6 +261,51 @@ function Attendance({ classId, fail, say }: { classId: string; fail: (e: unknown
           </tbody></table>
         </>
       )}
+    </div>
+  );
+}
+
+interface PaceWeek { week: number; startsOn: string; endsOn: string; state: 'past' | 'current' | 'upcoming'; rate: number | null; behind: boolean; lessons: { id: string; title: string; minutes: number | null; assigned: boolean; finished: number }[] }
+interface PaceView { plan: { course: string; startDate: string; perWeek: number; totalLessons: number; totalWeeks: number; endsOn: string } | null; courses: { course: string; lessons: number }[]; students?: number; currentWeek?: number | null; notStarted?: boolean; finished?: boolean; advice?: string | null; weeks?: PaceWeek[] }
+
+/** A term plan: pick a course, a start date and how many lessons a week. Each week can be set as homework in one tap, and the plan shows whether the class is keeping up. */
+function Pacing({ classId, fail, say }: { classId: string; fail: (e: unknown) => void; say: (s: string) => void }) {
+  const [v, setV] = useState<PaceView | null>(null);
+  const [course, setCourse] = useState(''); const [start, setStart] = useState(new Date().toISOString().slice(0, 10)); const [per, setPer] = useState(2);
+  const [editing, setEditing] = useState(false); const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => { try { const r = await api<PaceView>('GET', `/classes/${classId}/pacing`); setV(r); setCourse((c) => c || r.plan?.course || r.courses[0]?.course || ''); } catch (e) { fail(e); } }, [classId, fail]);
+  useEffect(() => { void load(); }, [load]);
+  const run = async (fn: () => Promise<unknown>, done: string) => { setBusy(true); try { await fn(); say(done); setEditing(false); await load(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  if (!v) return <p>Loading…</p>;
+  const form = (
+    <div data-testid="pace-form">
+      <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+        <label>Course <select value={course} onChange={(e) => setCourse(e.target.value)} data-testid="pace-course">{v.courses.map((c) => <option key={c.course} value={c.course}>{c.course} ({c.lessons} lessons)</option>)}</select></label>
+        <label>Starts on <input type="date" value={start} onChange={(e) => setStart(e.target.value)} data-testid="pace-start" /></label>
+        <label>Lessons a week <select value={per} onChange={(e) => setPer(Number(e.target.value))} data-testid="pace-per">{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+      </div>
+      <button disabled={busy || !course} onClick={() => void run(() => api('PUT', `/classes/${classId}/pacing`, { course, startDate: start, perWeek: per }), 'Plan saved.')} data-testid="pace-save">{busy ? 'Saving…' : 'Save plan'}</button>
+    </div>
+  );
+  if (!v.plan) return <div data-testid="pacing"><p className="note">Spread a course over the term so the class always knows what comes next.</p>{form}</div>;
+  return (
+    <div data-testid="pacing">
+      <p><b>{v.plan.course}</b>: {v.plan.totalLessons} lessons, {v.plan.perWeek} a week, {v.plan.totalWeeks} weeks, {v.plan.startDate} to {v.plan.endsOn}.{' '}
+        <button className="ghost small" onClick={() => setEditing(!editing)}>{editing ? 'Cancel' : 'Change plan'}</button>{' '}
+        <button className="ghost small" onClick={() => { if (window.confirm('Remove this plan? Homework already set stays.')) void run(() => api('DELETE', `/classes/${classId}/pacing`), 'Plan removed.'); }}>Remove</button></p>
+      {editing && form}
+      {v.advice && <p role="alert" className="msg error" data-testid="pace-advice">{v.advice}</p>}
+      {v.notStarted && <p>The plan starts on {v.plan.startDate}.</p>}
+      {v.finished && <p>The plan is finished.</p>}
+      <ol style={{ paddingLeft: 20 }}>
+        {(v.weeks ?? []).map((w) => (
+          <li key={w.week} style={{ margin: '10px 0', fontWeight: w.state === 'current' ? 600 : 400 }} data-testid={`pace-week-${w.week}`}>
+            Week {w.week} <small>({w.startsOn}){w.state === 'current' ? ' · this week' : ''}{w.rate !== null && w.state !== 'upcoming' ? ` · class finished ${w.rate}%` : ''}{w.behind ? ' · ⚠ behind' : ''}</small>
+            <ul>{w.lessons.map((l) => <li key={l.id} style={{ fontWeight: 400 }}>{l.title}{l.minutes ? ` (${l.minutes} min)` : ''}{l.assigned ? ' ✓ set as homework' : ''}</li>)}</ul>
+            {w.lessons.some((l) => !l.assigned) && <button className="ghost small" disabled={busy} onClick={() => void run(() => api('POST', `/classes/${classId}/pacing/weeks/${w.week}/assign`), `Week ${w.week} set as homework.`)} data-testid={`pace-assign-${w.week}`}>Set week {w.week} as homework</button>}
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
