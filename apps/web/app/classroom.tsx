@@ -15,19 +15,20 @@ function printHtml(title: string, body: string) {
 
 /** Everything a teacher does with one class, in tabs: homework, messages, insights, term reports and the letter for parents. */
 export function ClassroomPanel({ classId, className, code, students }: { classId: string; className: string; code: string; students: Student[] }) {
-  const [tab, setTab] = useState<'homework' | 'messages' | 'insights' | 'reports' | 'pupils'>('homework');
+  const [tab, setTab] = useState<'homework' | 'messages' | 'insights' | 'reports' | 'pupils' | 'attendance'>('homework');
   const [error, setError] = useState(''); const [ok, setOk] = useState('');
   const fail = (e: unknown) => { setOk(''); setError((e as Error).message); };
   return (
     <section className="card" data-testid="classroom">
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        {(['homework', 'messages', 'insights', 'reports', 'pupils'] as const).map((t) => <button key={t} className={tab === t ? '' : 'ghost'} onClick={() => { setTab(t); setError(''); setOk(''); }} data-testid={`ctab-${t}`}>{{ homework: '📚 Homework', messages: '💬 Messages', insights: '💡 Insights', reports: '📝 Reports', pupils: '🧒 Add pupils' }[t]}</button>)}
+        {(['homework', 'messages', 'insights', 'attendance', 'reports', 'pupils'] as const).map((t) => <button key={t} className={tab === t ? '' : 'ghost'} onClick={() => { setTab(t); setError(''); setOk(''); }} data-testid={`ctab-${t}`}>{{ homework: '📚 Homework', messages: '💬 Messages', insights: '💡 Insights', attendance: '🗓 Attendance', reports: '📝 Reports', pupils: '🧒 Add pupils' }[t]}</button>)}
         <button className="ghost" onClick={() => printHtml('Letter to parents', `<h2>${esc(className)} on desloop Academy</h2><p>Dear parent or guardian,</p><p>Our class is using desloop Academy to learn technology skills. If you would like your child to join, sign in to your desloop account, open your child's profile, choose <b>Join a class</b> and enter this code:</p><p style="font-size:32px;letter-spacing:6px"><b>${esc(code)}</b></p><p>Joining is your choice. Your child's teacher will then see their learning progress. You can leave the class at any time.</p>`)}>🖨 Letter for parents</button>
       </div>
       <Notice error={error} ok={ok} />
       {tab === 'homework' && <Homework classId={classId} fail={fail} say={setOk} />}
       {tab === 'messages' && <Messages classId={classId} fail={fail} say={setOk} />}
       {tab === 'insights' && <Insights classId={classId} fail={fail} />}
+      {tab === 'attendance' && <Attendance classId={classId} fail={fail} say={setOk} />}
       {tab === 'pupils' && <Pupils classId={classId} fail={fail} />}
       {tab === 'reports' && <Reports classId={classId} students={students} fail={fail} say={setOk} />}
     </section>
@@ -206,6 +207,59 @@ function Pupils({ classId, fail }: { classId: string; fail: (e: unknown) => void
         <button className="ghost small" onClick={sheet}>Print login sheet</button>
         <ul>{made.students.map((s: any) => <li key={s.username}>{s.displayName}: <b>{s.username}</b> / <b>{s.password}</b> · parent code {s.claimCode}</li>)}</ul>
       </div>}
+    </div>
+  );
+}
+
+type Mark = 'present' | 'late' | 'absent' | 'excused';
+const MARKS: [Mark, string][] = [['present', 'Here'], ['late', 'Late'], ['absent', 'Absent'], ['excused', 'Excused']];
+const todayStr = () => new Date().toISOString().slice(0, 10);
+
+/** The daily register: tap a status for each pupil, save. Parents who joined are told in the app when their child is marked absent. */
+function Attendance({ classId, fail, say }: { classId: string; fail: (e: unknown) => void; say: (s: string) => void }) {
+  const [day, setDay] = useState(todayStr());
+  const [reg, setReg] = useState<{ students: { id: string; name: string; status: Mark | null; note: string | null }[] } | null>(null);
+  const [marks, setMarks] = useState<Record<string, Mark>>({});
+  const [sum, setSum] = useState<{ daysMarked: number; pupils: { id: string; name: string; present: number; late: number; absent: number; excused: number; rate: number | null; absentInARow: number }[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      const r = await api<any>('GET', `/classes/${classId}/attendance?date=${day}`); setReg(r);
+      setMarks(Object.fromEntries(r.students.filter((s: any) => s.status).map((s: any) => [s.id, s.status])));
+      setSum(await api<any>('GET', `/classes/${classId}/attendance/summary?days=30`));
+    } catch (e) { fail(e); }
+  }, [classId, day, fail]);
+  useEffect(() => { void load(); }, [load]);
+  const save = async () => {
+    setBusy(true);
+    try { await api('PUT', `/classes/${classId}/attendance`, { day, marks: Object.entries(marks).map(([studentId, status]) => ({ studentId, status })) }); say('Register saved.'); await load(); } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+  if (!reg) return <p>Loading…</p>;
+  const count = Object.keys(marks).length;
+  return (
+    <div data-testid="attendance">
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <label>Day <input type="date" value={day} max={todayStr()} onChange={(e) => e.target.value && setDay(e.target.value)} data-testid="att-day" /></label>
+        <button className="ghost small" onClick={() => setMarks(Object.fromEntries(reg.students.map((s) => [s.id, marks[s.id] ?? 'present'])))} data-testid="att-all">Mark everyone not yet marked as here</button>
+      </div>
+      {reg.students.length === 0 && <p>No pupils in this class yet.</p>}
+      <ul style={{ listStyle: 'none', padding: 0 }}>
+        {reg.students.map((s) => (
+          <li key={s.id} className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '4px 0' }} data-testid="att-row">
+            <span style={{ minWidth: 160 }}>{s.name}</span>
+            {MARKS.map(([k, label]) => <button key={k} type="button" className={marks[s.id] === k ? '' : 'ghost'} aria-pressed={marks[s.id] === k} onClick={() => setMarks({ ...marks, [s.id]: k })} data-testid={`att-${s.name.split(' ')[0]}-${k}`}>{label}</button>)}
+          </li>
+        ))}
+      </ul>
+      <button disabled={busy || count === 0} onClick={save} data-testid="att-save">{busy ? 'Saving…' : `Save register (${count} marked)`}</button>
+      {sum && sum.daysMarked > 0 && (
+        <>
+          <h4>Last 30 days ({sum.daysMarked} days marked)</h4>
+          <table data-testid="att-summary"><thead><tr><th>Pupil</th><th>Here</th><th>Late</th><th>Absent</th><th>Excused</th><th>Attendance</th></tr></thead><tbody>
+            {sum.pupils.map((p) => <tr key={p.id}><td>{p.name}{p.absentInARow >= 3 && <b title="Absent several days in a row" style={{ color: '#b91c1c' }}> ⚠ {p.absentInARow} days in a row</b>}</td><td>{p.present}</td><td>{p.late}</td><td>{p.absent}</td><td>{p.excused}</td><td>{p.rate === null ? '–' : `${p.rate}%`}</td></tr>)}
+          </tbody></table>
+        </>
+      )}
     </div>
   );
 }

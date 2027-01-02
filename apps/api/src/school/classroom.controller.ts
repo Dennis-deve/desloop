@@ -5,6 +5,7 @@ import { AuthUser } from '../auth/auth.types';
 import { CurrentUser, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { RequiresModule } from '../modules/requires-module';
+import { AttendanceService, dayQuery, daysQuery, markSchema } from './attendance.service';
 import { ClassroomService } from './classroom.service';
 import { RosterService } from './roster.service';
 
@@ -22,7 +23,7 @@ const AI = { default: { limit: 10, ttl: 60_000 } };
 @RequiresModule('schools')
 @Controller()
 export class ClassroomController {
-  constructor(private readonly c: ClassroomService, private readonly r: RosterService) {}
+  constructor(private readonly c: ClassroomService, private readonly r: RosterService, private readonly att: AttendanceService) {}
   @Roles('teacher', 'school_admin') @HttpCode(201) @Throttle({ default: { limit: 10, ttl: 60_000 } }) @Post('classes/:id/students/bulk')
   bulk(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(roster)) d: any, @Ip() ip: string) { return this.r.bulkCreate(u.id, u.role, id, d.students, ip); }
   @Roles('teacher', 'school_admin') @HttpCode(200) @Throttle({ default: { limit: 20, ttl: 60_000 } }) @Post('classes/:id/students/:sid/reset-password')
@@ -38,6 +39,9 @@ export class ClassroomController {
   @Roles('teacher') @Get('classes/:id/students/:sid/report') report(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('sid', ParseUUIDPipe) sid: string, @Query('term', new ZodPipe(term)) t: string) { return this.c.report(u.id, id, sid, t); }
   @Roles('teacher') @Put('classes/:id/students/:sid/report') save(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('sid', ParseUUIDPipe) sid: string, @Query('term', new ZodPipe(term)) t: string, @Body(new ZodPipe(comment)) d: any) { return this.c.saveComment(u.id, id, sid, t, d.body); }
   @Roles('teacher') @Throttle(AI) @HttpCode(200) @Post('classes/:id/students/:sid/report/suggest') suggest(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('sid', ParseUUIDPipe) sid: string) { return this.c.suggestComment(u.id, id, sid); }
+  @Roles('teacher') @Get('classes/:id/attendance') register(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Query('date', new ZodPipe(dayQuery)) d?: string) { return this.att.register(u.id, id, d); }
+  @Roles('teacher') @Put('classes/:id/attendance') markAttendance(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(markSchema)) d: any, @Ip() ip: string) { return this.att.mark(u.id, id, d, ip); }
+  @Roles('teacher') @Get('classes/:id/attendance/summary') attendanceSummary(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Query('days', new ZodPipe(daysQuery)) days: number) { return this.att.summary(u.id, id, days); }
   @Roles('student', 'parent') @Get('me/classroom') mine(@CurrentUser() u: AuthUser) { return this.c.mine(u.id, u.role); }
   @Roles('school_admin') @Get('schools/:id/insights') school(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.c.schoolInsights(u.id, id); }
 }
